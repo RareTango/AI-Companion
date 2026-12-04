@@ -90,7 +90,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val recent = store.recentMessages(200)
             withContext(Dispatchers.Main) {
                 messages.addAll(recent)
-                recent.lastOrNull { it.role == "assistant" }?.expression?.let { setExpression(it) }
+                recent.lastOrNull { it.role == "assistant" }?.expression?.let { showExpression(it) }
             }
             refreshAll()
         }
@@ -111,7 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() = viewModelScope.launch(Dispatchers.IO) { refreshAll() }
 
-    private fun setExpression(name: String) {
+    private fun showExpression(name: String) {
         expression = name
         avatar.setExpression(name)
     }
@@ -125,7 +125,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         notice = null
         sending = true
         voice.stop()
-        setExpression("thinking")
+        showExpression("thinking")
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -144,12 +144,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 messages.add(result.userMessage)
                 messages.add(result.reply)
                 notice = result.notice
-                setExpression(result.reply.expression ?: "neutral")
+                showExpression(result.reply.expression ?: "neutral")
                 if (appPrefs.voiceEnabled) voice.speak(result.reply.displayText, appPrefs.speechRate, appPrefs.speechPitch)
                 viewModelScope.launch(Dispatchers.IO) { maintain() }
             } catch (e: Exception) {
                 error = friendly(e)
-                setExpression("sad")
+                showExpression("sad")
             } finally {
                 pending = null
                 sending = false
@@ -290,7 +290,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onAvatarEvent(type: String, message: String?) {
         when (type) {
             "error" -> error = "Avatar couldn't load: $message. Showing the built-in girl."
-            "poke" -> if (!sending && !speaking) setExpression(listOf("happy", "surprised", "shy", "excited").random())
+            "poke" -> if (!sending && !speaking) showExpression(listOf("happy", "surprised", "shy", "excited").random())
         }
     }
 
