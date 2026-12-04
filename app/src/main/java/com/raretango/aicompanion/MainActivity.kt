@@ -50,6 +50,13 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) vm.importAvatar(uri)
                 }
 
+                val backupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                    if (uri != null) vm.exportBackup(uri)
+                }
+                val backupOpener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) vm.importBackup(uri)
+                }
+
                 BackHandler(enabled = vm.screen != Screen.CHAT) { vm.screen = Screen.CHAT }
 
                 when (vm.screen) {
@@ -83,7 +90,11 @@ class MainActivity : ComponentActivity() {
                     )
                     Screen.SETTINGS -> SettingsScreen(vm, onImportAvatar = { importer.launch(arrayOf("*/*")) })
                     Screen.USAGE -> UsageScreen(vm)
-                    Screen.MEMORIES -> MemoryScreen(vm)
+                    Screen.MEMORIES -> MemoryScreen(
+                        vm,
+                        onExport = { backupSaver.launch(vm.backupFileName()) },
+                        onImport = { backupOpener.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    )
                 }
             }
         }

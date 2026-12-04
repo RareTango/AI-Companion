@@ -28,7 +28,7 @@ import com.raretango.aicompanion.MainViewModel
 import com.raretango.aicompanion.Screen
 
 @Composable
-fun MemoryScreen(vm: MainViewModel) {
+fun MemoryScreen(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
     var newMemory by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     val name = vm.settings.companionName
@@ -46,6 +46,7 @@ fun MemoryScreen(vm: MainViewModel) {
             }
             Hint("She also learns by herself every ${vm.settings.learnEvery} messages: facts, preferences, plans, people, and patterns she notices, such as when you usually chat. Saving a memory here costs no tokens.")
         }
+        BackupSection(vm, onExport, onImport)
         if (vm.summary.isNotBlank()) {
             Section("Story so far") { Text(vm.summary, color = Color.White, fontSize = 14.sp) }
         }
@@ -71,5 +72,23 @@ fun MemoryScreen(vm: MainViewModel) {
             confirmButton = { TextButton(onClick = { confirm = false; vm.forgetEverything() }) { Text("Forget") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+fun BackupSection(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) {
+    Section("Backup") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onExport, enabled = !vm.backupBusy) { Text("Save backup") }
+            OutlinedButton(onClick = onImport, enabled = !vm.backupBusy) { Text("Restore") }
+        }
+        val last = vm.lastBackup
+        Hint(
+            (if (last == null) "No backup saved yet. " else "Last backup: " +
+                java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a").format(java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())) + ". ") +
+                "Saves her memories, the story so far, your chat history and usage history to a file you choose (Downloads, Google Drive, etc.). " +
+                "Your API key and photos are not included. Restoring merges with what's here and skips duplicates.",
+        )
+        Hint("Keep the file private: it contains your conversations.")
     }
 }

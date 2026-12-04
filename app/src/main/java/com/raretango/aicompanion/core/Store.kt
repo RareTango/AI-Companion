@@ -31,6 +31,7 @@ data class Memory(
 interface CompanionStore {
     fun contextMessages(): List<ChatMessage>
     fun recentMessages(limit: Int): List<ChatMessage>
+    fun allMessages(): List<ChatMessage>
     fun messagesAfter(id: Long): List<ChatMessage>
     fun addMessage(m: ChatMessage): Long
     fun markOutOfContext(ids: List<Long>)
@@ -38,6 +39,8 @@ interface CompanionStore {
 
     fun allMemories(): List<Memory>
     fun addMemory(text: String, category: String, importance: Int): Long
+    /** Restores a memory with its original dates and recall count (used by backups). */
+    fun restoreMemory(m: Memory): Long
     fun updateMemory(id: Long, text: String, importance: Int)
     fun deleteMemory(id: Long)
     fun deleteAllMemories()

@@ -55,6 +55,8 @@ class SqlStore(context: Context) : SQLiteOpenHelper(context, "companion.db", nul
 
     override fun recentMessages(limit: Int) = queryMessages("1=1", emptyArray(), "id DESC", limit.toString()).reversed()
 
+    override fun allMessages() = queryMessages("1=1", emptyArray())
+
     override fun messagesAfter(id: Long) = queryMessages("id > ?", arrayOf(id.toString()))
 
     override fun addMessage(m: ChatMessage): Long = writableDatabase.insert("messages", null, ContentValues().apply {
@@ -89,6 +91,12 @@ class SqlStore(context: Context) : SQLiteOpenHelper(context, "companion.db", nul
     override fun addMemory(text: String, category: String, importance: Int): Long =
         writableDatabase.insert("memories", null, ContentValues().apply {
             put("text", text); put("category", category); put("importance", importance); put("created", System.currentTimeMillis())
+        })
+
+    override fun restoreMemory(m: Memory): Long =
+        writableDatabase.insert("memories", null, ContentValues().apply {
+            put("text", m.text); put("category", m.category); put("importance", m.importance)
+            put("created", m.created); put("last_used", m.lastUsed); put("use_count", m.useCount)
         })
 
     override fun updateMemory(id: Long, text: String, importance: Int) {

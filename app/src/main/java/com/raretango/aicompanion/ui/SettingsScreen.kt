@@ -203,6 +203,7 @@ fun SettingsScreen(vm: MainViewModel, onImportAvatar: () -> Unit) {
         Section("Conversation") {
             OutlinedButton(onClick = { vm.startFreshConversation(); vm.screen = Screen.CHAT }) { Text("Start a fresh conversation (keeps memories)") }
             OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete chat history") }
+            OutlinedButton(onClick = { vm.screen = Screen.MEMORIES }) { Text("Back up or restore her memory") }
         }
 
         UpdatesSection(vm)
@@ -213,7 +214,7 @@ fun SettingsScreen(vm: MainViewModel, onImportAvatar: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete chat history?") },
-            text = { Text("All messages and photos are removed from this phone. Her memories stay unless you clear them on the Memories screen.") },
+            text = { Text("All messages and photos are removed from this phone. Her memories stay unless you clear them on the Memories screen. Save a backup first if you might want them back.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteChatHistory() }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )

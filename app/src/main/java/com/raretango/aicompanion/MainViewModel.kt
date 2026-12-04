@@ -16,6 +16,7 @@ import com.anthropic.errors.RateLimitException
 import com.raretango.aicompanion.avatar.AvatarController
 import com.raretango.aicompanion.avatar.AvatarLibrary
 import com.raretango.aicompanion.avatar.InstalledAvatar
+import com.raretango.aicompanion.core.Backup
 import com.raretango.aicompanion.core.BudgetExceededException
 import com.raretango.aicompanion.core.BudgetStatus
 import com.raretango.aicompanion.core.ChatMessage
@@ -51,6 +52,8 @@ data class UpdateState(
     val status: String? = null,
 )
 
+private const val KEY_LAST_BACKUP = "last_backup_at"
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqlStore(app)
     private val repo = SettingsRepo(app)
@@ -79,6 +82,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var installedAvatars by mutableStateOf<List<InstalledAvatar>>(emptyList()); private set
     var update by mutableStateOf(UpdateState())
     var learning by mutableStateOf(false); private set
+    var backupBusy by mutableStateOf(false); private set
+    var lastBackup by mutableStateOf<Long?>(null); private set
 
     private val voice = Voice(app) { on ->
         speaking = on
@@ -101,11 +106,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val mem = store.allMemories()
         val sum = store.getValue(CompanionEngine.KEY_SUMMARY).orEmpty()
         val installed = avatars.installed()
+        val backupTime = store.getValue(KEY_LAST_BACKUP)?.toLongOrNull()
         withContext(Dispatchers.Main) {
             budget = b
             memories.clear(); memories.addAll(mem)
             summary = sum
             installedAvatars = installed
+            lastBackup = backupTime
         }
     }
 
@@ -233,6 +240,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMemory(id: Long) = viewModelScope.launch(Dispatchers.IO) { store.deleteMemory(id); refreshAll() }
+
+    // ---------------------------------------------------------------- backup
+
+    /** Suggested file name for a new backup. */
+    fun backupFileName(): String = "ai-companion-backup-${java.time.LocalDate.now()}.json"
+
+    fun exportBackup(uri: Uri) {
+        backupBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val (json, counts) = maintenanceLock.withLock { Backup.export(store, BuildConfig.VERSION_NAME) }
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
+                store.setValue(KEY_LAST_BACKUP, System.currentTimeMillis().toString())
+                counts.describe("Backed up")
+            } catch (e: Exception) {
+                "Backup failed: ${e.message}"
+            }
+            withContext(Dispatchers.Main) { notice = msg; backupBusy = false; lastBackup = store.getValue(KEY_LAST_BACKUP)?.toLongOrNull() }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        backupBusy = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val json = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+                val counts = maintenanceLock.withLock { Backup.import(store, json) }
+                val recent = store.recentMessages(200)
+                withContext(Dispatchers.Main) { messages.clear(); messages.addAll(recent) }
+                counts.describe("Restored")
+            } catch (e: Exception) {
+                "Restore failed: ${e.message}"
+            }
+            refreshAll()
+            withContext(Dispatchers.Main) { notice = msg; backupBusy = false }
+        }
+    }
 
     fun forgetEverything() = viewModelScope.launch(Dispatchers.IO) {
         store.deleteAllMemories()
