@@ -103,7 +103,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 fun NumberField(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier) {
-    var text by remember(value) { mutableStateOf(value) }
+    var text by remember { mutableStateOf(value) }
     OutlinedTextField(
         value = text,
         onValueChange = { text = it.filter { c -> c.isDigit() || c == '.' }; onValue(text) },
