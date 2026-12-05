@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tiny version of the built-in android girl: teal hair, face, big eyes, headset pods. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2F8FD0" android:pathData="M30,44 C22,56 22,72 28,82 L36,80 C33,70 34,58 38,50 Z" />
+    <path android:fillColor="#2F8FD0" android:pathData="M78,44 C86,56 86,72 80,82 L72,80 C75,70 74,58 70,50 Z" />
+    <path android:fillColor="#3FB8C9" android:pathData="M34,46 C34,28 74,28 74,46 L76,70 L32,70 Z" />
+    <path android:fillColor="#FFE6D9" android:pathData="M38,50 C38,36 70,36 70,50 C70,64 62,74 54,75 C46,74 38,64 38,50 Z" />
+    <path android:fillColor="#7EF3E4" android:pathData="M37,52 C35,36 48,30 54,32 C62,30 73,36 71,52 C68,46 64,42 61,41 C61,46 58,49 56,50 C55,46 53,43 51,42 C49,46 46,49 43,50 C45,46 44,43 43,42 C40,45 38,48 37,52 Z" />
+    <path android:fillColor="#1B5FA8" android:pathData="M44,54 a4,5 0 1,0 8,0 a4,5 0 1,0 -8,0 Z" />
+    <path android:fillColor="#1B5FA8" android:pathData="M56,54 a4,5 0 1,0 8,0 a4,5 0 1,0 -8,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M45,52 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M57,52 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 Z" />
+    <path android:strokeColor="#C2485F" android:strokeWidth="1.5" android:strokeLineCap="round" android:pathData="M51,64 Q54,67 57,64" />
+    <path android:fillColor="#F4F8FC" android:pathData="M32,54 a4,6 0 1,0 8,0 a4,6 0 1,0 -8,0 Z" />
+    <path android:fillColor="#F4F8FC" android:pathData="M68,54 a4,6 0 1,0 8,0 a4,6 0 1,0 -8,0 Z" />
+    <path android:fillColor="#38E3EF" android:pathData="M34.5,54 a1.5,3 0 1,0 3,0 a1.5,3 0 1,0 -3,0 Z" />
+    <path android:fillColor="#38E3EF" android:pathData="M70.5,54 a1.5,3 0 1,0 3,0 a1.5,3 0 1,0 -3,0 Z" />
+</vector>

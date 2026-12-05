@@ -1,0 +1,17 @@
+{
+  "name": "ai-companion-avatar-web",
+  "private": true,
+  "description": "Builds the avatar renderer bundles that ship inside the Android app (app/src/main/assets/avatar/lib).",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.1",
+    "pixi-live2d-display": "0.4.0",
+    "pixi.js": "6.5.10",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
