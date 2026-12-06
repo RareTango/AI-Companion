@@ -57,6 +57,15 @@ class CoreTest {
     }
 
     @Test
+    fun trailingOrGarbledTagsAreHandled() {
+        assertEquals("shy" to "My birthday is March 3rd!", MemoryEngine.splitExpression("My birthday is March 3rd! [shy]"))
+        assertEquals("Mia, of course!", MemoryEngine.splitExpression("Mia, of course! [R]").second)
+        assertEquals("happy" to "Hi!", MemoryEngine.splitExpression("[happy] Hi!"))
+        assertEquals("[sic] is fine", MemoryEngine.splitExpression("[sic] is fine").second)
+        assertEquals("neutral" to "Ramen!", MemoryEngine.splitExpression("[neutral] Ramen! [R]"))
+    }
+
+    @Test
     fun photosAreDescribedToModelsThatCantSee() {
         val store = MemoryStore { clock }
         val backend = FakeBackend { "[thinking] I can't see it, what is it?" }

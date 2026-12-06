@@ -32,6 +32,14 @@ class OpenAiCompatBackend(
         body.put("max_tokens", req.maxTokens)
         body.put("temperature", req.temperature)
         body.put("stream", false)
+        // She answers straight away: "thinking" models (Qwen3, DeepSeek-R1, gpt-oss...) would otherwise
+        // spend the whole reply budget reasoning, slowly, and often say nothing. llama-server and vLLM
+        // read chat_template_kwargs; Ollama and LM Studio read reasoning_effort.
+        val noThinking = baseUrl !in rejectsThinkingOptions
+        if (noThinking) {
+            body.putObject("chat_template_kwargs").put("enable_thinking", false)
+            body.put("reasoning_effort", "none")
+        }
         val messages = body.putArray("messages")
         val system = req.system.joinToString("\n\n")
         if (system.isNotBlank()) messages.addObject().put("role", "system").put("content", system)
@@ -51,10 +59,23 @@ class OpenAiCompatBackend(
             .apply { if (apiKey.isNotBlank()) header("Authorization", "Bearer $apiKey") }
             .post(mapper.writeValueAsString(body).toRequestBody(JSON))
             .build()
-        val root = execute(request)
+        val root = try {
+            execute(request)
+        } catch (e: ServerError) {
+            // A server that refuses the options above: remember that and ask again without them.
+            if (!noThinking || e.code != 400) throw e
+            rejectsThinkingOptions += baseUrl
+            return send(req)
+        }
         val choice = root.path("choices").path(0)
-        val text = choice.path("message").path("content").asText("")
+        val text = ReplyCleaner.clean(choice.path("message").path("content").asText(""))
         val finish = choice.path("finish_reason").asText("stop")
+        if (text.isBlank() && choice.path("message").path("reasoning_content").asText("").isNotBlank()) {
+            throw IOException(
+                "The model spent its whole reply thinking and said nothing. Pick a model without " +
+                    "\"thinking\" (e.g. qwen3:4b-instruct, gemma3, llama3.2) or update your model server.",
+            )
+        }
         val usage = root.path("usage")
         return Reply(
             text = text,
@@ -84,7 +105,7 @@ class OpenAiCompatBackend(
                 if (!res.isSuccessful) {
                     val msg = runCatching { mapper.readTree(text).path("error").let { if (it.isTextual) it.asText() else it.path("message").asText() } }
                         .getOrNull().orEmpty().ifBlank { text.take(200) }
-                    throw IOException("The local model server answered ${res.code}: $msg")
+                    throw ServerError(res.code, "The local model server answered ${res.code}: $msg")
                 }
                 return mapper.readTree(text)
             }
@@ -93,7 +114,11 @@ class OpenAiCompatBackend(
         }
     }
 
+    private class ServerError(val code: Int, message: String) : IOException(message)
+
     companion object {
+        /** Servers that answered 400 to the no-thinking options. */
+        private val rejectsThinkingOptions: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val JSON = "application/json".toMediaType()
         private val http = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

@@ -136,13 +136,23 @@ object MemoryEngine {
 
     /** Splits "[happy] Hello!" into ("happy", "Hello!"). */
     fun splitExpression(reply: String): Pair<String, String> {
-        val m = Regex("^\\s*[\\[(*]([a-zA-Z]+)[\\])*]\\s*").find(reply)
-        if (m != null) {
-            val tag = m.groupValues[1].lowercase()
-            if (tag in Prompts.EXPRESSIONS) return tag to stripStrayTags(reply.substring(m.range.last + 1).trim())
+        var text = reply.trim()
+        var tag: String? = null
+        Regex("^\\s*[\\[(*]([a-zA-Z]+)[\\])*]\\s*").find(text)?.let { m ->
+            val t = m.groupValues[1].lowercase()
+            if (t in Prompts.EXPRESSIONS) { tag = t; text = text.substring(m.range.last + 1).trim() }
         }
-        val text = stripStrayTags(reply.trim())
-        return guessExpression(text) to text
+        // Some models (small or fine-tuned ones) put the tag at the end, or add a garbled one ("[R]").
+        Regex("\\s*[\\[(*]([a-zA-Z]{1,12})[\\])*]\\s*$").find(text)?.let { m ->
+            val rest = text.substring(0, m.range.first).trim()
+            if (rest.isNotEmpty()) {
+                val t = m.groupValues[1].lowercase()
+                if (tag == null && t in Prompts.EXPRESSIONS) tag = t
+                text = rest
+            }
+        }
+        text = stripStrayTags(text)
+        return (tag ?: guessExpression(text)) to text
     }
 
     /** Removes expression tags a model put in the middle of a reply. */

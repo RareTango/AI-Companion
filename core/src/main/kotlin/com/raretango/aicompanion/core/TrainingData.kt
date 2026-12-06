@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 object TrainingData {
     data class Stats(val conversationExamples: Int, val memoryExamples: Int, val identityExamples: Int) {
         val total: Int get() = conversationExamples + memoryExamples + identityExamples
-        fun describe() = "$total examples: $conversationExamples from your chats, $memoryExamples about you, $identityExamples about herself."
+        fun describe() = "$total examples ($conversationExamples from your chats, $memoryExamples about you, $identityExamples about herself)"
     }
 
     private val mapper = ObjectMapper()

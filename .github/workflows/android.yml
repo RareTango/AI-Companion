@@ -1,4 +1,4 @@
-name: Build Android app
+name: Build Android app and PC client
 
 on:
   push:
@@ -47,12 +47,12 @@ jobs:
             echo "SIGNED=no" >> "$GITHUB_ENV"
           fi
 
-      - name: Build release APK
+      - name: Test, build release APK and PC client
         env:
           PUSHED_BY: ${{ github.event.pusher.name || github.actor }}
         run: |
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          ./gradlew :core:test assembleRelease :desktop:fatJar --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: Report build errors
         if: failure()
@@ -66,12 +66,13 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/AI-Companion-1.0.${{ github.run_number }}.apk"
+          cp desktop/build/dist/ai-companion-pc.jar "dist/AI-Companion-PC-1.0.${{ github.run_number }}.jar"
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: AI-Companion-1.0.${{ github.run_number }}
-          path: dist/*.apk
+          path: dist/*
 
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.publish)
@@ -90,7 +91,7 @@ jobs:
             echo "Message: ${FIRST_LINE}"
             echo "Signed with release key: ${SIGNED}"
           } > notes.md
-          gh release create "$TAG" dist/*.apk \
+          gh release create "$TAG" dist/*.apk dist/*.jar \
             --title "AI Companion 1.0.${{ github.run_number }}" \
             --notes-file notes.md \
             --target "$GITHUB_SHA" \
