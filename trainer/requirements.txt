@@ -1,0 +1,13 @@
+# Training tools for the PC client ("Install training tools" installs these into a private venv).
+# On a PC with an NVIDIA card the client first installs the CUDA build of PyTorch, and Unsloth after these.
+torch>=2.4
+transformers>=4.56
+peft>=0.15
+datasets>=3.0
+accelerate>=1.0
+sentencepiece
+protobuf
+# For converting the trained model to GGUF with llama.cpp's converter
+gguf>=0.10
+numpy
+safetensors

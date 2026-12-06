@@ -69,23 +69,30 @@ object MemoryEngine {
         val add: List<Triple<String, String, Int>>,
         val update: List<Triple<Long, String, Int>>,
         val forget: List<Long>,
+        /** Her own thoughts: (text, importance). */
+        val self: List<Pair<String, Int>> = emptyList(),
+        val mood: Reflection? = null,
+        val traits: Map<String, Int> = emptyMap(),
     )
 
     private val mapper = ObjectMapper()
 
+    private val EMPTY = Extraction(emptyList(), emptyList(), emptyList())
+
     fun parseExtraction(raw: String): Extraction {
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return Extraction(emptyList(), emptyList(), emptyList())
+        val cleaned = ReplyCleaner.clean(raw)
+        val start = cleaned.indexOf('{')
+        val end = cleaned.lastIndexOf('}')
+        if (start < 0 || end <= start) return EMPTY
         val root: JsonNode = try {
-            mapper.readTree(raw.substring(start, end + 1))
+            mapper.readTree(cleaned.substring(start, end + 1))
         } catch (e: Exception) {
-            return Extraction(emptyList(), emptyList(), emptyList())
+            return EMPTY
         }
         fun imp(n: JsonNode) = n.path("importance").asInt(3).coerceIn(1, 5)
         val add = root.path("add").mapNotNull { n ->
             val text = n.path("text").asText("").trim()
-            if (text.isEmpty()) null else Triple(text.take(300), n.path("category").asText("fact").take(20), imp(n))
+            if (text.isEmpty()) null else Triple(text.take(300), n.path("category").asText("fact").take(20).ifBlank { "fact" }, imp(n))
         }
         val update = root.path("update").mapNotNull { n ->
             val id = n.path("id").asLong(-1)
@@ -93,16 +100,62 @@ object MemoryEngine {
             if (id < 0 || text.isEmpty()) null else Triple(id, text.take(300), imp(n))
         }
         val forget = root.path("forget").mapNotNull { n -> n.asLong(-1).takeIf { it >= 0 } }
-        return Extraction(add, update, forget)
+        val self = root.path("self").mapNotNull { n ->
+            val text = (if (n.isTextual) n.asText() else n.path("text").asText("")).trim()
+            if (text.isEmpty()) null else text.take(300) to (if (n.isObject) imp(n) else 3)
+        }
+        val m = root.path("mood")
+        val mood = if (m.isObject) Reflection(
+            feeling = m.path("feeling").asText("").trim(),
+            happiness = m.path("happiness").asDouble(0.0),
+            affection = m.path("affection").asDouble(0.0),
+            trust = m.path("trust").asDouble(0.0),
+        ) else null
+        val traits = HashMap<String, Int>()
+        root.path("traits").fields().forEach { (k, v) -> if (v.isNumber) traits[k] = v.asInt() }
+        return Extraction(add, update, forget, self, mood, traits)
+    }
+
+    private val CUES = listOf(
+        "love" to listOf("love you", "❤", "♥", "😘", "🥰", "adore"),
+        "excited" to listOf("!!", "can't wait", "cant wait", "amazing", "yay", "woohoo", "so excited"),
+        "sad" to listOf("sorry to hear", "that's sad", "i'm sorry", "im sorry", "miss you", "😢", "aw no"),
+        "shy" to listOf("blush", "ehehe", "you're making me", "flustered", "///"),
+        "surprised" to listOf("wow", "whoa", "really?", "no way", "oh!"),
+        "pouty" to listOf("hmph", "meanie", "not fair", "pout"),
+        "sleepy" to listOf("sleepy", "yawn", "good night", "goodnight"),
+        "thinking" to listOf("hmm", "let me think", "i think", "maybe"),
+        "happy" to listOf("haha", "glad", "great", "nice", "fun", "😊", ":)"),
+    )
+
+    /** For models that forget the expression tag: a best guess from the words. */
+    fun guessExpression(text: String): String {
+        val t = text.lowercase()
+        return CUES.firstOrNull { (_, words) -> words.any { t.contains(it) } }?.first ?: "neutral"
     }
 
     /** Splits "[happy] Hello!" into ("happy", "Hello!"). */
     fun splitExpression(reply: String): Pair<String, String> {
-        val m = Regex("^\\s*\\[([a-zA-Z]+)]\\s*").find(reply)
-        if (m != null) {
-            val tag = m.groupValues[1].lowercase()
-            if (tag in Prompts.EXPRESSIONS) return tag to reply.substring(m.range.last + 1).trim()
+        var text = reply.trim()
+        var tag: String? = null
+        Regex("^\\s*[\\[(*]([a-zA-Z]+)[\\])*]\\s*").find(text)?.let { m ->
+            val t = m.groupValues[1].lowercase()
+            if (t in Prompts.EXPRESSIONS) { tag = t; text = text.substring(m.range.last + 1).trim() }
         }
-        return "neutral" to reply.trim()
+        // Some models (small or fine-tuned ones) put the tag at the end, or add a garbled one ("[R]").
+        Regex("\\s*[\\[(*]([a-zA-Z]{1,12})[\\])*]\\s*$").find(text)?.let { m ->
+            val rest = text.substring(0, m.range.first).trim()
+            if (rest.isNotEmpty()) {
+                val t = m.groupValues[1].lowercase()
+                if (tag == null && t in Prompts.EXPRESSIONS) tag = t
+                text = rest
+            }
+        }
+        text = stripStrayTags(text)
+        return (tag ?: guessExpression(text)) to text
     }
+
+    /** Removes expression tags a model put in the middle of a reply. */
+    private fun stripStrayTags(text: String): String =
+        text.replace(Regex("\\[(" + Prompts.EXPRESSIONS.joinToString("|") + ")]\\s*", RegexOption.IGNORE_CASE), "").trim()
 }

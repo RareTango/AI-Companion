@@ -29,6 +29,23 @@ android {
         buildConfigField("String", "GIT_BRANCH", quoted(env("GITHUB_REF_NAME", "local")))
         buildConfigField("String", "BUILD_TIME", quoted(Instant.now().toString()))
         buildConfigField("String", "GITHUB_REPO", quoted(env("GITHUB_REPOSITORY", "RareTango/AI-Companion")))
+
+        // The on-phone brain (llama.cpp) is built for 64-bit ARM phones.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += "-DCMAKE_BUILD_TYPE=Release"
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path("src/main/cpp/CMakeLists.txt")
+        }
     }
 
     signingConfigs {
@@ -62,6 +79,11 @@ android {
     }
 
     packaging {
+        // llama.cpp picks the CPU backend library for this phone at runtime, so the .so files
+        // must be extracted to the native library folder.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -82,6 +104,8 @@ kotlin {
 }
 
 dependencies {
+    // Shared with the PC client: brain, memory, feelings, personality, sync, training data.
+    implementation(project(":core"))
     val composeBom = platform("androidx.compose:compose-bom:2025.08.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
@@ -94,8 +118,4 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    implementation("com.anthropic:anthropic-java:3.17.0")
-    // Used directly by the updater; the SDK already brings these in.
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.19.4")
 }

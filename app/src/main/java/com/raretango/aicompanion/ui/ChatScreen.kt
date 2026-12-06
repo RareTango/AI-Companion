@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.sp
 import com.raretango.aicompanion.MainViewModel
 import com.raretango.aicompanion.Screen
 import com.raretango.aicompanion.avatar.AvatarView
+import com.raretango.aicompanion.core.Brains
 import com.raretango.aicompanion.core.ChatMessage
+import com.raretango.aicompanion.core.Emotions
 
 @Composable
 fun ChatScreen(
@@ -151,7 +153,10 @@ private fun TopBar(vm: MainViewModel) {
             }
         }
         Spacer(Modifier.weight(1f))
-        Text(vm.settings.companionName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { vm.screen = Screen.PERSONALITY }) {
+            Text(vm.settings.companionName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+            Text(Emotions.label(vm.emotion, vm.personality.relationship), color = Color(0xFFC3CBE6), fontSize = 11.sp)
+        }
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { vm.screen = Screen.MEMORIES }) { Icon(Icons.Filled.Favorite, "Memories", tint = Pink) }
         IconButton(onClick = { vm.screen = Screen.SETTINGS }) { Icon(Icons.Filled.Settings, "Settings", tint = Color.White) }
@@ -162,19 +167,28 @@ private fun TopBar(vm: MainViewModel) {
 private fun Messages(vm: MainViewModel, modifier: Modifier) {
     val list = vm.messages.toList() + listOfNotNull(vm.pending)
     val state = rememberLazyListState()
-    LaunchedEffect(list.size, vm.sending) { if (list.isNotEmpty()) state.animateScrollToItem(list.size - 1) }
-    if (vm.settings.apiKey.isBlank()) {
+    LaunchedEffect(list.size, vm.sending, vm.partialReply?.length?.div(40)) { if (list.isNotEmpty()) state.animateScrollToItem(list.size - 1) }
+    val problem = vm.brainProblem()
+    if (problem != null && list.isEmpty()) {
         Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Hi! I need an Anthropic API key before we can talk.", color = Color.White)
-                TextButton(onClick = { vm.screen = Screen.SETTINGS }) { Text("Open Settings") }
+                Text("Hi! I need a brain before we can talk.", color = Color.White)
+                Text(problem, color = Color(0xFFC3CBE6), fontSize = 13.sp)
+                TextButton(onClick = { vm.screen = Screen.SETTINGS }) { Text("Open Settings > Brain") }
             }
         }
         return
     }
     LazyColumn(modifier, state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list, key = { "${it.id}-${it.ts}-${it.role}" }) { m -> Bubble(m, vm.settings.companionName) }
-        if (vm.sending) item { Typing(vm.settings.companionName) }
+        if (vm.sending) {
+            val partial = vm.partialReply
+            if (partial.isNullOrBlank()) item { Typing(vm.settings.companionName) }
+            else item { Bubble(ChatMessage(role = "assistant", displayText = partial + " ▍", apiText = "", ts = 0), vm.settings.companionName) }
+            if (vm.settings.brain == Brains.LOCAL) item {
+                TextButton(onClick = vm::stopReply) { Text("Stop") }
+            }
+        }
     }
 }
 

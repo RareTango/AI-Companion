@@ -2,6 +2,8 @@ package com.raretango.aicompanion.core
 
 /** User-tunable settings. Defaults favour low token use. */
 data class CompanionSettings(
+    /** Which brain writes her replies: claude | local | pc (see [Brains]). */
+    val brain: String = Brains.CLAUDE,
     val apiKey: String = "",
     val companionName: String = "Aiko",
     val userName: String = "",
@@ -28,4 +30,22 @@ data class CompanionSettings(
     /** Refuse to send when a limit is reached (otherwise only warn). */
     val hardStop: Boolean = false,
     val useFallback: Boolean = true,
+
+    // ---- Offline brain ----
+    /** Phone: path of the imported .gguf file. PC: the model's name on the local server (e.g. "aiko" in Ollama). */
+    val localModel: String = "",
+    /** PC only: an OpenAI-compatible server on this computer, e.g. Ollama. */
+    val localServerUrl: String = "http://localhost:11434/v1",
+    /** Phone only: how many tokens the on-phone model can see at once. */
+    val localContext: Int = 4096,
+    /** Higher = more varied and playful, lower = more predictable. */
+    val temperature: Double = 0.8,
+
+    // ---- PC link ----
+    /** The PC client's address on your Wi-Fi, e.g. 192.168.1.20:8765. */
+    val pcAddress: String = "",
+    /** The pairing code shown in the PC client. */
+    val pcToken: String = "",
+    /** Sync with the PC automatically when the app opens and after she learns something. */
+    val autoSync: Boolean = true,
 )

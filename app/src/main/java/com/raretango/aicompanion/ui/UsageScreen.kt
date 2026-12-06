@@ -79,7 +79,7 @@ fun UsageScreen(vm: MainViewModel) {
             }
         }
         Section("This week by model") {
-            week.groupBy { it.model }.forEach { (model, list) -> BreakdownRow(Models.byId(model).label.substringBefore(" ("), UsageTotals.of(list)) }
+            week.groupBy { it.model }.forEach { (model, list) -> BreakdownRow(if (Models.isCloud(model)) Models.byId(model).label.substringBefore(" (") else model.removePrefix("local:") + " (offline)", UsageTotals.of(list)) }
             if (week.isEmpty()) Hint("No usage yet this week.")
         }
         Section("How the numbers work") {

@@ -29,6 +29,7 @@ class SettingsRepo(context: Context) {
     fun load(): CompanionSettings {
         val d = CompanionSettings()
         return CompanionSettings(
+            brain = prefs.getString("brain", d.brain)!!,
             apiKey = decrypt(prefs.getString("api_key_enc", null)).orEmpty(),
             companionName = prefs.getString("companion_name", d.companionName)!!,
             userName = prefs.getString("user_name", d.userName)!!,
@@ -48,11 +49,18 @@ class SettingsRepo(context: Context) {
             weeklyCostLimit = prefs.getFloat("weekly_cost_limit", d.weeklyCostLimit.toFloat()).toDouble(),
             hardStop = prefs.getBoolean("hard_stop", d.hardStop),
             useFallback = prefs.getBoolean("use_fallback", d.useFallback),
+            localModel = prefs.getString("local_model", d.localModel)!!,
+            localContext = prefs.getInt("local_context", d.localContext),
+            temperature = prefs.getFloat("temperature", d.temperature.toFloat()).toDouble(),
+            pcAddress = prefs.getString("pc_address", d.pcAddress)!!,
+            pcToken = decrypt(prefs.getString("pc_token_enc", null)).orEmpty(),
+            autoSync = prefs.getBoolean("auto_sync", d.autoSync),
         )
     }
 
     fun save(s: CompanionSettings) {
         prefs.edit()
+            .putString("brain", s.brain)
             .putString("api_key_enc", if (s.apiKey.isBlank()) null else encrypt(s.apiKey.trim()))
             .putString("companion_name", s.companionName.ifBlank { "Aiko" })
             .putString("user_name", s.userName)
@@ -72,6 +80,12 @@ class SettingsRepo(context: Context) {
             .putFloat("weekly_cost_limit", s.weeklyCostLimit.toFloat())
             .putBoolean("hard_stop", s.hardStop)
             .putBoolean("use_fallback", s.useFallback)
+            .putString("local_model", s.localModel)
+            .putInt("local_context", s.localContext)
+            .putFloat("temperature", s.temperature.toFloat())
+            .putString("pc_address", s.pcAddress)
+            .putString("pc_token_enc", if (s.pcToken.isBlank()) null else encrypt(s.pcToken.trim()))
+            .putBoolean("auto_sync", s.autoSync)
             .apply()
     }
 

@@ -28,8 +28,18 @@ object Models {
 
     val SELECTABLE = listOf(OPUS, SONNET, HAIKU)
 
+    /** Offline and PC-borrowed models cost nothing per token. */
+    val FREE = ModelInfo("local", "Offline model", 0.0, 0.0, 0.0, false)
+
+    /** Usage records for offline models carry this prefix so they're never priced. */
+    fun localId(name: String): String = "local:" + name.substringAfterLast('/').substringAfterLast('\\')
+
+    /** True for models billed by Anthropic. */
+    fun isCloud(id: String): Boolean = id.startsWith("claude")
+
     fun byId(id: String): ModelInfo =
-        SELECTABLE.firstOrNull { it.id == id }
+        if (!isCloud(id)) FREE
+        else SELECTABLE.firstOrNull { it.id == id }
             ?: FALLBACK_PRICING.firstOrNull { it.id == id }
             ?: SELECTABLE.firstOrNull { id.startsWith(it.id) }
             ?: FALLBACK_PRICING.firstOrNull { id.startsWith(it.id) }

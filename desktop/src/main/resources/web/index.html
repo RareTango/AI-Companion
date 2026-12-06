@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Companion</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="stage">
+    <iframe id="avatar" src="avatar/index.html" title="Avatar"></iframe>
+    <div id="nameplate">
+      <div id="name">Aiko</div>
+      <div id="mood" title="How she feels">…</div>
+    </div>
+    <button id="stopVoice" class="ghost hidden">Stop voice</button>
+  </aside>
+
+  <main id="chat">
+    <header id="topbar">
+      <div id="usage" title="What you've spent on Claude (offline models are free)"></div>
+      <nav>
+        <button data-panel="memories">Memories</button>
+        <button data-panel="personality">Personality</button>
+        <button data-panel="training">Training</button>
+        <button data-panel="link">Phone link</button>
+        <button data-panel="settings">Settings</button>
+      </nav>
+    </header>
+    <div id="messages"></div>
+    <div id="banner" class="hidden"><span></span><button class="ghost">OK</button></div>
+    <div id="attachment" class="hidden">Photo attached <button class="ghost" id="removePhoto">Remove</button></div>
+    <form id="composer">
+      <label class="round" title="Attach a photo">📷<input type="file" id="photo" accept="image/*" hidden></label>
+      <textarea id="input" rows="1" placeholder="Say something…"></textarea>
+      <button type="button" class="round" id="mic" title="Talk (uses your browser's speech recognition)">🎤</button>
+      <button type="submit" id="send">Send</button>
+    </form>
+    <section id="panel" class="hidden">
+      <header><h2 id="panelTitle"></h2><button class="ghost" id="closePanel">✕</button></header>
+      <div id="panelBody"></div>
+    </section>
+  </main>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

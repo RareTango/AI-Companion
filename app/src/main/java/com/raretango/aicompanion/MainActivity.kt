@@ -21,6 +21,7 @@ import androidx.core.content.FileProvider
 import com.raretango.aicompanion.ui.ChatScreen
 import com.raretango.aicompanion.ui.CompanionTheme
 import com.raretango.aicompanion.ui.MemoryScreen
+import com.raretango.aicompanion.ui.PersonalityScreen
 import com.raretango.aicompanion.ui.SettingsScreen
 import com.raretango.aicompanion.ui.UsageScreen
 import java.io.File
@@ -50,6 +51,10 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) vm.importAvatar(uri)
                 }
 
+                val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) vm.importModel(uri)
+                }
+
                 val backupSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                     if (uri != null) vm.exportBackup(uri)
                 }
@@ -57,7 +62,7 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) vm.importBackup(uri)
                 }
 
-                BackHandler(enabled = vm.screen != Screen.CHAT) { vm.screen = Screen.CHAT }
+                BackHandler(enabled = vm.screen != Screen.CHAT) { vm.screen = if (vm.screen == Screen.PERSONALITY) Screen.SETTINGS else Screen.CHAT }
 
                 when (vm.screen) {
                     Screen.CHAT -> ChatScreen(
@@ -88,7 +93,12 @@ class MainActivity : ComponentActivity() {
                         dictated = dictated,
                         onDictationUsed = { dictated = null },
                     )
-                    Screen.SETTINGS -> SettingsScreen(vm, onImportAvatar = { importer.launch(arrayOf("*/*")) })
+                    Screen.SETTINGS -> SettingsScreen(
+                        vm,
+                        onImportAvatar = { importer.launch(arrayOf("*/*")) },
+                        onImportModel = { modelPicker.launch(arrayOf("*/*")) },
+                    )
+                    Screen.PERSONALITY -> PersonalityScreen(vm)
                     Screen.USAGE -> UsageScreen(vm)
                     Screen.MEMORIES -> MemoryScreen(
                         vm,
