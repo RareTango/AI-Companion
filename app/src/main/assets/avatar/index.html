@@ -42,6 +42,10 @@
         <stop offset="0.4" stop-color="#7ff7ff"/>
         <stop offset="1" stop-color="#20b5d6" stop-opacity="0"/>
       </radialGradient>
+      <radialGradient id="sheen" cx="0.45" cy="0.35" r="0.6">
+        <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </radialGradient>
       <radialGradient id="skin" cx="0.5" cy="0.35" r="0.7">
         <stop offset="0" stop-color="#fff3ec"/>
         <stop offset="1" stop-color="#ffdccb"/>
@@ -49,88 +53,110 @@
     </defs>
 
     <g id="whole">
-      <!-- twin tails + back hair -->
-      <g id="hairBack">
-        <path id="tailL" d="M95 150 C40 210 30 330 70 430 C80 455 100 470 112 460 C90 400 95 300 130 220 Z" fill="url(#hairDark)"/>
-        <path id="tailR" d="M305 150 C360 210 370 330 330 430 C320 455 300 470 288 460 C310 400 305 300 270 220 Z" fill="url(#hairDark)"/>
-        <path d="M110 120 C110 40 290 40 290 120 L300 290 C260 310 140 310 100 290 Z" fill="url(#hairDark)"/>
+      <!-- Her head and hair are drawn around the neck point (200, 290) and scaled to adult proportions. -->
+      <!-- long back hair -->
+      <g transform="translate(200 300) scale(0.8) translate(-200 -290)">
+        <g id="hairBack">
+          <path d="M112 140 C96 60 304 60 288 140 C300 230 318 330 312 440 C308 500 296 560 280 590 L120 590 C104 560 92 500 88 440 C82 330 100 230 112 140 Z" fill="url(#hairDark)"/>
+          <!-- side locks that fall over her shoulders -->
+          <path id="tailL" d="M128 170 C102 250 96 360 112 470 C118 520 132 560 148 580 C138 520 136 450 146 380 C154 310 150 240 150 190 Z" fill="url(#hair)"/>
+          <path id="tailR" d="M272 170 C298 250 304 360 288 470 C282 520 268 560 252 580 C262 520 264 450 254 380 C246 310 250 240 250 190 Z" fill="url(#hair)"/>
+        </g>
       </g>
 
-      <!-- body -->
+      <!-- body: neck, shoulders and a fitted android jacket -->
       <g id="body">
-        <path d="M185 290 L215 290 L218 325 L182 325 Z" fill="#ffd9c7"/>
-        <path d="M120 520 C120 400 150 330 200 322 C250 330 280 400 280 520 Z" fill="url(#suit)"/>
-        <path d="M200 322 L168 338 L176 380 L200 360 L224 380 L232 338 Z" fill="#2fc4d4"/>
-        <path d="M150 360 C160 420 160 470 158 520" stroke="#9fb3c8" stroke-width="3" fill="none"/>
-        <path d="M250 360 C240 420 240 470 242 520" stroke="#9fb3c8" stroke-width="3" fill="none"/>
-        <circle id="coreGlow" cx="200" cy="420" r="26" fill="url(#core)"/>
-        <circle cx="200" cy="420" r="7" fill="#e9ffff"/>
+        <path d="M186 296 L214 296 L217 346 C210 352 190 352 183 346 Z" fill="#ffd9c7"/>
+        <path d="M188 330 C195 336 205 336 212 330" stroke="#f0bfa8" stroke-width="2" fill="none"/>
+        <path d="M70 520 C72 430 104 370 160 352 C176 348 186 346 200 346 C214 346 224 348 240 352 C296 370 328 430 330 520 Z" fill="url(#suit)"/>
+        <!-- high collar -->
+        <path d="M176 338 L200 362 L224 338 L232 352 L200 384 L168 352 Z" fill="#2fc4d4"/>
+        <path d="M168 352 L200 384 L232 352" stroke="#1d8fb0" stroke-width="2" fill="none"/>
+        <!-- jacket panels and seams -->
+        <path d="M200 436 L200 520" stroke="#b9c8d8" stroke-width="2.5"/>
+        <!-- a fuller adult figure, shaped by soft shading on the jacket -->
+        <ellipse cx="168" cy="410" rx="34" ry="28" fill="url(#sheen)"/>
+        <ellipse cx="232" cy="410" rx="34" ry="28" fill="url(#sheen)"/>
+        <path d="M146 418 C152 436 170 442 192 436" stroke="#cbd6e4" stroke-width="2.2" opacity=".85" fill="none" stroke-linecap="round"/>
+        <path d="M254 418 C248 436 230 442 208 436" stroke="#cbd6e4" stroke-width="2.2" opacity=".85" fill="none" stroke-linecap="round"/>
+        <path d="M142 446 C138 470 136 495 136 520" stroke="#9fb3c8" stroke-width="3" fill="none"/>
+        <path d="M258 446 C262 470 264 495 264 520" stroke="#9fb3c8" stroke-width="3" fill="none"/>
+        <path d="M106 392 C120 380 140 372 156 368" stroke="#38e3ef" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M294 392 C280 380 260 372 244 368" stroke="#38e3ef" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <circle id="coreGlow" cx="200" cy="462" r="22" fill="url(#core)"/>
+        <circle cx="200" cy="462" r="6" fill="#e9ffff"/>
       </g>
 
-      <!-- head -->
+      <g transform="translate(200 300) scale(0.8) translate(-200 -290)">
       <g id="head">
-        <!-- headset pods (android ears) -->
-        <g id="podL"><ellipse cx="112" cy="200" rx="18" ry="28" fill="#f4f8fc" stroke="#b9c8d8" stroke-width="2"/>
-          <ellipse id="podLightL" cx="112" cy="200" rx="7" ry="13" fill="#38e3ef"/></g>
-        <g id="podR"><ellipse cx="288" cy="200" rx="18" ry="28" fill="#f4f8fc" stroke="#b9c8d8" stroke-width="2"/>
-          <ellipse id="podLightR" cx="288" cy="200" rx="7" ry="13" fill="#38e3ef"/></g>
-        <path id="antennaL" d="M104 176 L86 128" stroke="#cfdbe8" stroke-width="4" stroke-linecap="round"/>
-        <circle id="antennaTipL" cx="86" cy="126" r="5" fill="#38e3ef"/>
+        <!-- slim earpieces -->
+        <g id="podL"><path d="M114 178 C104 182 102 222 114 228 C120 226 122 182 114 178 Z" fill="#f4f8fc" stroke="#b9c8d8" stroke-width="2"/>
+          <ellipse id="podLightL" cx="113" cy="203" rx="3.5" ry="13" fill="#38e3ef"/></g>
+        <g id="podR"><path d="M286 178 C296 182 298 222 286 228 C280 226 278 182 286 178 Z" fill="#f4f8fc" stroke="#b9c8d8" stroke-width="2"/>
+          <ellipse id="podLightR" cx="287" cy="203" rx="3.5" ry="13" fill="#38e3ef"/></g>
+        <path id="antennaL" d="M110 180 L94 146" stroke="#cfdbe8" stroke-width="3" stroke-linecap="round"/>
+        <circle id="antennaTipL" cx="93" cy="144" r="4" fill="#38e3ef"/>
 
-        <!-- face -->
-        <path d="M125 170 C125 105 275 105 275 170 C275 250 240 292 200 296 C160 292 125 250 125 170 Z" fill="url(#skin)"/>
+        <!-- face: longer, with a defined chin -->
+        <path d="M128 168 C128 106 272 106 272 168 C272 238 246 294 200 304 C154 294 128 238 128 168 Z" fill="url(#skin)"/>
+        <!-- a hint of a nose -->
+        <path d="M201 236 C203 242 202 246 197 247" stroke="#e8b6a0" stroke-width="2" fill="none" stroke-linecap="round"/>
 
         <!-- blush -->
-        <g id="blush" opacity="0.25">
-          <ellipse cx="152" cy="236" rx="18" ry="9" fill="#ff8fab"/>
-          <ellipse cx="248" cy="236" rx="18" ry="9" fill="#ff8fab"/>
-          <path d="M142 232 l6 -6 M152 232 l6 -6 M162 232 l6 -6 M238 232 l6 -6 M248 232 l6 -6 M258 232 l6 -6" stroke="#ff6f93" stroke-width="2" stroke-linecap="round"/>
+        <g id="blush" opacity="0.2">
+          <ellipse cx="154" cy="240" rx="17" ry="7" fill="#ff8fab"/>
+          <ellipse cx="246" cy="240" rx="17" ry="7" fill="#ff8fab"/>
+          <path d="M145 237 l5 -5 M154 237 l5 -5 M163 237 l5 -5 M237 237 l5 -5 M246 237 l5 -5 M255 237 l5 -5" stroke="#ff6f93" stroke-width="1.8" stroke-linecap="round"/>
         </g>
 
-        <!-- eyes -->
+        <!-- eyes: almond-shaped, with lashes -->
         <g id="eyeL">
           <g id="eyeOpenL">
-            <ellipse cx="163" cy="205" rx="21" ry="26" fill="#ffffff"/>
-            <g id="irisL"><ellipse cx="163" cy="208" rx="16" ry="21" fill="url(#iris)"/>
-              <ellipse cx="163" cy="210" rx="7" ry="10" fill="#123a66"/>
-              <circle cx="157" cy="199" r="6" fill="#fff"/><circle cx="169" cy="217" r="3" fill="#fff" opacity=".85"/></g>
-            <path d="M140 190 C150 176 178 176 188 190" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M141 207 C147 190 176 186 187 200 C184 216 168 223 154 221 C147 219 142 214 141 207 Z" fill="#ffffff"/>
+            <g id="irisL"><ellipse cx="165" cy="206" rx="12.5" ry="15" fill="url(#iris)"/>
+              <ellipse cx="165" cy="207" rx="5.5" ry="7.5" fill="#123a66"/>
+              <circle cx="160" cy="200" r="4.5" fill="#fff"/><circle cx="170" cy="212" r="2.2" fill="#fff" opacity=".85"/></g>
+            <path d="M131 199 L138 206 C144 186 176 182 189 198" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M150 221 C160 225 174 222 182 214" stroke="#2b3550" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".6"/>
           </g>
-          <path id="eyeHappyL" d="M143 208 C152 194 174 194 183 208" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round" opacity="0"/>
+          <path id="eyeHappyL" d="M143 210 C152 197 174 197 185 208" stroke="#2b3550" stroke-width="4.5" fill="none" stroke-linecap="round" opacity="0"/>
         </g>
         <g id="eyeR">
           <g id="eyeOpenR">
-            <ellipse cx="237" cy="205" rx="21" ry="26" fill="#ffffff"/>
-            <g id="irisR"><ellipse cx="237" cy="208" rx="16" ry="21" fill="url(#iris)"/>
-              <ellipse cx="237" cy="210" rx="7" ry="10" fill="#123a66"/>
-              <circle cx="231" cy="199" r="6" fill="#fff"/><circle cx="243" cy="217" r="3" fill="#fff" opacity=".85"/></g>
-            <path d="M212 190 C222 176 250 176 260 190" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M259 207 C253 190 224 186 213 200 C216 216 232 223 246 221 C253 219 258 214 259 207 Z" fill="#ffffff"/>
+            <g id="irisR"><ellipse cx="235" cy="206" rx="12.5" ry="15" fill="url(#iris)"/>
+              <ellipse cx="235" cy="207" rx="5.5" ry="7.5" fill="#123a66"/>
+              <circle cx="230" cy="200" r="4.5" fill="#fff"/><circle cx="240" cy="212" r="2.2" fill="#fff" opacity=".85"/></g>
+            <path d="M269 199 L262 206 C256 186 224 182 211 198" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M250 221 C240 225 226 222 218 214" stroke="#2b3550" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".6"/>
           </g>
-          <path id="eyeHappyR" d="M217 208 C226 194 248 194 257 208" stroke="#2b3550" stroke-width="5" fill="none" stroke-linecap="round" opacity="0"/>
+          <path id="eyeHappyR" d="M257 210 C248 197 226 197 215 208" stroke="#2b3550" stroke-width="4.5" fill="none" stroke-linecap="round" opacity="0"/>
         </g>
         <g id="hearts" opacity="0">
-          <path d="M163 214 c-10 -10 -18 -2 -10 6 l10 10 l10 -10 c8 -8 0 -16 -10 -6 z" fill="#ff5c8a"/>
-          <path d="M237 214 c-10 -10 -18 -2 -10 6 l10 10 l10 -10 c8 -8 0 -16 -10 -6 z" fill="#ff5c8a"/>
+          <path d="M165 210 c-9 -9 -16 -2 -9 5 l9 9 l9 -9 c7 -7 0 -14 -9 -5 z" fill="#ff5c8a"/>
+          <path d="M235 210 c-9 -9 -16 -2 -9 5 l9 9 l9 -9 c7 -7 0 -14 -9 -5 z" fill="#ff5c8a"/>
         </g>
 
-        <!-- brows -->
-        <path id="browL" d="M145 168 C155 162 170 162 180 166" stroke="#3b7fb8" stroke-width="4" fill="none" stroke-linecap="round"/>
-        <path id="browR" d="M220 166 C230 162 245 162 255 168" stroke="#3b7fb8" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <!-- brows: thinner, arched -->
+        <path id="browL" d="M143 172 C152 162 170 160 183 166" stroke="#3b7fb8" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path id="browR" d="M217 166 C230 160 248 162 257 172" stroke="#3b7fb8" stroke-width="3" fill="none" stroke-linecap="round"/>
 
-        <!-- mouth -->
+        <!-- mouth: soft lips -->
         <g id="mouth">
-          <path id="mouthSmile" d="M188 258 C195 266 205 266 212 258" stroke="#c2485f" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-          <path id="mouthFrown" d="M190 264 C196 257 204 257 210 264" stroke="#c2485f" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0"/>
-          <path id="mouthCat" d="M186 258 q7 7 14 0 q7 7 14 0" stroke="#c2485f" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0"/>
-          <ellipse id="mouthOpen" cx="200" cy="262" rx="9" ry="1" fill="#b23a55" opacity="0"/>
+          <path id="mouthSmile" d="M187 266 C194 273 206 273 213 266" stroke="#c94c66" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <path id="mouthFrown" d="M189 272 C195 266 205 266 211 272" stroke="#c94c66" stroke-width="3.2" fill="none" stroke-linecap="round" opacity="0"/>
+          <path id="mouthCat" d="M186 266 q7 6 14 0 q7 6 14 0" stroke="#c94c66" stroke-width="3.2" fill="none" stroke-linecap="round" opacity="0"/>
+          <ellipse id="mouthOpen" cx="200" cy="270" rx="8" ry="1" fill="#b23a55" opacity="0"/>
         </g>
 
-        <!-- bangs + ahoge -->
-        <path d="M122 175 C112 95 180 70 205 78 C250 70 292 100 278 178 C268 150 256 132 244 124 C246 146 236 160 228 168 C226 146 214 130 204 124 C198 146 182 160 168 166 C176 146 172 130 166 124 C150 136 132 152 122 175 Z" fill="url(#hair)"/>
-        <path id="ahoge" d="M200 82 C190 50 215 35 228 42 C210 46 205 60 206 82 Z" fill="url(#hair)"/>
-        <!-- hair clips -->
-        <rect x="246" y="132" width="20" height="7" rx="3" fill="#ffffff" transform="rotate(35 256 135)"/>
-        <rect x="252" y="146" width="20" height="7" rx="3" fill="#38e3ef" transform="rotate(35 262 149)"/>
+        <!-- side-swept bangs -->
+        <path d="M124 182 C108 96 176 66 210 74 C262 70 296 108 278 184 C272 160 262 140 250 128 C250 150 244 162 238 170 C232 140 214 118 192 108 C190 130 172 150 150 160 C160 140 160 126 156 118 C140 132 128 156 124 182 Z" fill="url(#hair)"/>
+        <path d="M150 160 C140 176 134 196 132 214 C126 196 124 178 128 160 Z" fill="url(#hair)"/>
+        <path id="ahoge" d="M204 78 C198 56 214 46 226 50 C212 54 208 64 208 78 Z" fill="url(#hair)"/>
+        <!-- hair clip -->
+        <rect x="248" y="134" width="18" height="6" rx="3" fill="#ffffff" transform="rotate(40 257 137)"/>
+        <rect x="254" y="147" width="18" height="6" rx="3" fill="#38e3ef" transform="rotate(40 263 150)"/>
+      </g>
       </g>
     </g>
   </svg>

@@ -72,11 +72,11 @@
 
       $('body').setAttribute('transform', `translate(0 ${breathe * 1.5})`);
       $('head').setAttribute('transform', `rotate(${sway} 200 290) translate(0 ${breathe * 2.2})`);
-      $('hairBack').setAttribute('transform', `rotate(${sway * 0.6} 200 150) translate(0 ${breathe * 2})`);
-      $('tailL').setAttribute('transform', `rotate(${Math.sin(t / 700) * 2} 110 160)`);
-      $('tailR').setAttribute('transform', `rotate(${-Math.sin(t / 760) * 2} 290 160)`);
-      $('ahoge').setAttribute('transform', `rotate(${Math.sin(t / 260) * (state.speaking ? 8 : 3)} 204 82)`);
-      $('coreGlow').setAttribute('r', String(24 + Math.sin(t / 500) * 4 + (state.speaking ? state.mouth * 8 : 0)));
+      $('hairBack').setAttribute('transform', `rotate(${sway * 0.5} 200 150) translate(0 ${breathe * 2})`);
+      $('tailL').setAttribute('transform', `rotate(${Math.sin(t / 900) * 1.2} 140 180)`);
+      $('tailR').setAttribute('transform', `rotate(${-Math.sin(t / 960) * 1.2} 260 180)`);
+      $('ahoge').setAttribute('transform', `rotate(${Math.sin(t / 260) * (state.speaking ? 6 : 2)} 206 78)`);
+      $('coreGlow').setAttribute('r', String(20 + Math.sin(t / 500) * 3 + (state.speaking ? state.mouth * 7 : 0)));
       const pod = 0.55 + 0.45 * Math.abs(Math.sin(t / (state.speaking ? 180 : 1200)));
       $('podLightL').setAttribute('opacity', pod); $('podLightR').setAttribute('opacity', pod);
       $('antennaTipL').setAttribute('opacity', pod);
@@ -85,7 +85,7 @@
       const open = Math.max(0.05, state.blink * ex.eye);
       const gy = ex.lookUp ? -5 : state.lookY;
       for (const side of ['L', 'R']) {
-        const cx = side === 'L' ? 163 : 237;
+        const cx = side === 'L' ? 165 : 235;
         $('eyeOpen' + side).setAttribute('transform',
           `translate(${cx} 205) scale(1 ${ex.happy ? 0.01 : open}) translate(${-cx} -205)`);
         $('eyeOpen' + side).setAttribute('opacity', ex.happy || ex.hearts ? 0 : 1);
@@ -93,13 +93,13 @@
         $('eyeHappy' + side).setAttribute('opacity', ex.happy ? 1 : 0);
       }
       $('hearts').setAttribute('opacity', ex.hearts);
-      $('hearts').setAttribute('transform', `translate(200 214) scale(${1 + Math.sin(t / 200) * 0.08}) translate(-200 -214)`);
+      $('hearts').setAttribute('transform', `translate(200 212) scale(${1 + Math.sin(t / 200) * 0.08}) translate(-200 -212)`);
 
       // brows
       const b = ex.brow;
       const tilt = ex.angry ? 6 : 0;
-      $('browL').setAttribute('transform', `translate(0 ${b}) rotate(${tilt} 162 165)`);
-      $('browR').setAttribute('transform', `translate(0 ${b}) rotate(${-tilt} 238 165)`);
+      $('browL').setAttribute('transform', `translate(0 ${b}) rotate(${tilt} 163 166)`);
+      $('browR').setAttribute('transform', `translate(0 ${b}) rotate(${-tilt} 237 166)`);
       $('blush').setAttribute('opacity', ex.blush);
 
       // mouth: talking overrides the resting shape
