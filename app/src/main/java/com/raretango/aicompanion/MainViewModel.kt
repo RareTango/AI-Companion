@@ -161,6 +161,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- state
 
+    /** Takes something off her mind (the ✕ next to it on the Feelings screen). */
+    fun dismissConcern(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            engine.dismissConcern(id)
+            refreshAll()
+        }
+    }
+
     private suspend fun refreshAll() {
         val b = engine.budget()
         val mem = store.allMemories()

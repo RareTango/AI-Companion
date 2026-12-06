@@ -207,6 +207,7 @@ class Server(private val c: Companion, private val port: Int) {
                 "DELETE" -> { c.store.deleteMemory(query(ex)["id"]?.toLongOrNull() ?: throw HttpError(400, "Missing id")); sendJson(ex, 200, state()) }
                 else -> throw HttpError(405, "Method not allowed")
             }
+            "/api/feelings/dismiss" -> { c.lock.withLock { c.engine.dismissConcern(json(ex).path("id").asText()) }; sendJson(ex, 200, state()) }
             "/api/memories/forget-all" -> { c.lock.withLock { c.store.deleteAllMemories(); c.engine.setSummary("") }; sendJson(ex, 200, state()) }
             "/api/learn" -> {
                 val msg = c.lock.withLock { c.engine.learn(force = true).describe(c.config.settings.companionName) }
@@ -402,6 +403,12 @@ class Server(private val c: Companion, private val port: Int) {
         o.putObject("emotion").put("happiness", e.happiness).put("energy", e.energy).put("affection", e.affection)
             .put("trust", e.trust).put("loneliness", e.loneliness).put("feeling", e.feeling).put("days", e.daysTogether)
             .put("label", Emotions.label(e, pers.relationship)).put("idle", Emotions.idleExpression(e))
+        val eo = o.path("emotion") as ObjectNode
+        eo.put("hurt", e.hurt).put("contentment", e.contentment).put("last_tone", e.lastTone).put("lately", Emotions.lately(e))
+        val jr = eo.putArray("journal")
+        e.journal.takeLast(7).forEach { jr.addObject().put("date", it.date).put("happiness", it.happiness).put("note", it.note) }
+        val cr = eo.putArray("concerns")
+        e.concerns.forEach { cr.addObject().put("id", it.id).put("text", it.text).put("kind", it.kind).put("due", it.due) }
         o.set<JsonNode>("personality", mapper.readTree(Personalities.toJson(pers)))
         val traits = o.putArray("traits")
         Personalities.TRAITS.forEach { t -> traits.addObject().put("key", t.key).put("label", t.label).put("low", t.low).put("high", t.high) }

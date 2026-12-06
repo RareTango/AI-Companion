@@ -35,9 +35,20 @@ over time and has moods and a personality of her own. She can run on Claude (Ant
 
 ## The PC client
 
-`AI-Companion-PC-<version>.jar` (attached to each release) is the same companion on your computer.
-It needs Java 17 or newer (e.g. from adoptium.net). Double-click it or run
-`java -jar AI-Companion-PC-<version>.jar`; it opens in your browser at http://localhost:8765/.
+Every release has the PC client in three forms:
+
+- **Windows installer**: `Aiko-Setup-<version>.exe`. It installs Aiko with Start menu and desktop
+  shortcuts and doesn't need admin rights. Newer versions replace older ones and keep her data.
+- **Windows portable**: `Aiko-Windows-portable-<version>.zip`. Unzip it anywhere and double-click
+  `Aiko.exe`.
+- **Mac / Linux**: `AI-Companion-PC-<version>.jar`. Needs Java 17 or newer:
+  `java -jar AI-Companion-PC-<version>.jar`.
+
+The Windows versions include their own Java, so nothing else needs installing. Aiko opens in your
+browser at http://localhost:8765/ and puts an icon in the taskbar's notification area: click it to
+open her again, or right-click it and choose Quit. Starting her again while she's running just opens
+the browser. Windows may show a SmartScreen warning the first time because the app isn't code-signed:
+choose "More info" > "Run anyway".
 
 - **Chat** with the same avatar, voice and photos as on the phone.
 - **Offline brain**: point it at any OpenAI-compatible server on your PC: Ollama
@@ -66,7 +77,7 @@ It needs Java 17 or newer (e.g. from adoptium.net). Double-click it or run
   small models) and Python 3.10-3.12. See `trainer/README.md`.
 
 Its data lives in `%APPDATA%\AI-Companion` (Windows), `~/Library/Application Support/AI-Companion`
-(macOS) or `~/.local/share/ai-companion` (Linux). Options: `--port`, `--data <folder>`, `--no-browser`.
+(macOS) or `~/.local/share/ai-companion` (Linux). Options: `--port`, `--data <folder>`, `--no-browser`, `--no-tray`.
 
 ## Token saving (Claude)
 

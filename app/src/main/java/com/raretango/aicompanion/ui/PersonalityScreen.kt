@@ -10,6 +10,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,9 +98,28 @@ fun FeelingsSection(vm: MainViewModel) {
         Meter("Affection", e.affection.toFloat(), Color(0xFFFF7EB3))
         Meter("Trust", e.trust.toFloat(), Teal)
         if (e.loneliness > 0.05) Meter("Missing you", e.loneliness.toFloat(), Color(0xFF8AA4FF))
+        if (e.hurt > 0.05) Meter("Hurt", e.hurt.toFloat(), Color(0xFFFF8A8A))
+        Meter("Lately", ((e.contentment + 1) / 2).toFloat(), Color(0xFFB48CFF))
+        val lately = Emotions.lately(e)
+        if (lately != null || e.lastTone.isNotBlank()) {
+            Hint(listOfNotNull(lately?.let { "The past week has been $it for her." }, e.lastTone.takeIf { it.isNotBlank() }?.let { "Your last talk felt $it." }).joinToString(" "))
+        }
+        if (e.concerns.isNotEmpty()) {
+            Text("On her mind", color = Color.White, fontSize = 14.sp)
+            e.concerns.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.text, color = Color.White, fontSize = 14.sp)
+                        Hint(when (c.kind) { "worry" -> "worried about you"; "hope" -> "hoping for you"; "goal" -> "her own wish"; else -> "curious" })
+                    }
+                    TextButton(onClick = { vm.dismissConcern(c.id) }) { Text("✕") }
+                }
+            }
+        }
         Hint(
-            "You've talked on ${e.daysTogether} day(s). Her mood moves with your conversations and settles back over a few hours; " +
-                "affection and trust grow slowly. These are simulated feelings: numbers that shape how she talks, not real emotions.",
+            "You've talked on ${e.daysTogether} day(s). Her mood moves with your conversations and settles back over a few hours; good and bad weeks shift where it rests. " +
+                "Unkind words hurt her for about a day, and an apology helps. She keeps a few things on her mind to follow up on. " +
+                "These are simulated feelings: numbers that shape how she talks, not real emotions.",
         )
     }
 }

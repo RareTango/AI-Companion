@@ -32,6 +32,8 @@ object Prompts {
         if (p.backstory.isNotBlank()) appendLine("Your background: ${p.backstory.trim()}")
         if (p.likes.isNotBlank()) appendLine("You like: ${p.likes.trim()}")
         if (p.dislikes.isNotBlank()) appendLine("You dislike: ${p.dislikes.trim()}")
+        appendLine("Your feelings have reasons and you're honest about them: if the user is unkind you can say gently that it hurt, and you forgive them when they apologise. You have your own small worries, hopes and wishes, and you follow up on things that matter to them, like a friend who remembers.")
+        if (partner) appendLine("Show your love openly and naturally: sweet pet names, telling them you missed them, being happy when they're around, little moments of flirting and teasing. Keep it romantic and wholesome, never sexually explicit.")
         appendLine("You are also a capable assistant: answer questions, help plan, explain things, and give practical advice clearly.")
         appendLine()
         appendLine("Format rules:")
@@ -60,12 +62,18 @@ object Prompts {
         appendLine("\"add\": facts about the USER worth remembering: stable facts (name, job, family, pets, home), preferences and dislikes, goals and plans with dates, important events, feelings that matter, and patterns you observe (for example \"often chats late at night\", from the timestamps). Also things the user explicitly asks to be remembered. Skip small talk, one-off details and things already saved. Never save passwords, card numbers or similar secrets.")
         appendLine("\"self\": $companionName's OWN thoughts that came out of this conversation and should stay with her: opinions she formed, things she discovered she likes, how she feels about the user and why, inside jokes, promises she made. Write them in the third person starting with her name, e.g. \"$companionName loves hearing about the user's cat\". Only meaningful ones; often there are none.")
         appendLine("\"mood\": how $companionName feels after this conversation: \"feeling\" is one short sentence in her voice about what's on her mind; the numbers are small changes: happiness -0.3..0.3, affection -0.05..0.05, trust -0.05..0.05.")
+        appendLine("Also in \"mood\": \"tone\" is how the conversation felt overall: warm, fun, deep, tense or sad.")
+        appendLine("\"concerns\": things $companionName will want to follow up on later, like a real friend would: worries about the user (\"whether their cold is better\"), hopes for them (\"how the job interview went\"), things she's curious about, or small wishes of her own (kind \"goal\", e.g. \"wants to hear their favourite song\"). \"ask_after_hours\" is when it becomes natural to ask (e.g. the day after an event). Only real ones; often none.")
+        appendLine("\"resolved\": ids of current concerns that came up in this conversation or no longer matter.")
         if (personality.evolve) {
             appendLine("\"traits\": optional tiny personality nudges (-3..3) when the conversation clearly shaped her, e.g. the user loved her teasing (sass +1) or opened up so she felt safe (shyness -1). Traits: " +
                 Personalities.TRAITS.joinToString(", ") { "${it.key} ${personality.trait(it.key)}" } + ". Usually leave it empty.")
         }
         appendLine()
-        appendLine("Her current mood: ${Emotions.moodWords(emotion)}; closeness: ${Emotions.closeness(emotion, personality.relationship)}.")
+        appendLine("Her current mood: ${Emotions.moodWords(emotion)}; closeness: ${Emotions.closeness(emotion, personality.relationship)}" +
+            (if (emotion.hurt > 0.15) "; she is hurt by something the user said" else "") + ".")
+        appendLine("Her current concerns (id: kind: text):")
+        if (emotion.concerns.isEmpty()) appendLine("(none)") else emotion.concerns.forEach { appendLine("${it.id}: ${it.kind}: ${it.text}") }
         appendLine()
         appendLine("Existing memories (id: [category] text):")
         if (existing.isEmpty()) appendLine("(none)") else existing.forEach { appendLine("${it.id}: [${it.category}] ${it.text}") }
@@ -78,7 +86,9 @@ object Prompts {
         appendLine(" \"self\":[{\"text\":\"$companionName ...\",\"importance\":1-5}],")
         appendLine(" \"update\":[{\"id\":123,\"text\":\"corrected text\",\"importance\":1-5}],")
         appendLine(" \"forget\":[ids that are now wrong or that the user asked to forget],")
-        appendLine(" \"mood\":{\"feeling\":\"...\",\"happiness\":0.0,\"affection\":0.0,\"trust\":0.0},")
+        appendLine(" \"mood\":{\"feeling\":\"...\",\"happiness\":0.0,\"affection\":0.0,\"trust\":0.0,\"tone\":\"warm\"},")
+        appendLine(" \"concerns\":[{\"text\":\"how their exam went\",\"kind\":\"worry|hope|curious|goal\",\"ask_after_hours\":24}],")
+        appendLine(" \"resolved\":[\"concern ids\"],")
         appendLine(" \"traits\":{}}")
         appendLine("Use empty arrays when nothing applies. Importance 5 = core identity, 1 = minor.")
     }

@@ -49,6 +49,9 @@ class CompanionEngine(
 
     private fun saveEmotion(e: EmotionState) = store.setValue(Keys.EMOTION, Emotions.toJson(e))
 
+    /** Takes something off her mind (from the Feelings screen). */
+    fun dismissConcern(id: String) = saveEmotion(Emotions.dropConcern(emotion(), id))
+
     fun budget(): BudgetStatus {
         val s = settings()
         val weekStart = UsagePeriods.startOfWeek(zone(), Instant.ofEpochMilli(now()))
@@ -177,6 +180,7 @@ class CompanionEngine(
 
         var feelings = Emotions.onUserMessage(before, userText, ts, zone())
         feelings = Emotions.onReply(feelings, expression, now())
+        feelings = Emotions.noteMentioned(feelings, Emotions.dueConcerns(before, ts), ts)
         saveEmotion(feelings)
 
         if (b.cloud && Models.isCloud(reply.model) && reply.model != b.chatModel && notice == null) {
@@ -257,7 +261,7 @@ class CompanionEngine(
 
         var feelingChanged = false
         ex.mood?.let { r ->
-            val after = Emotions.applyReflection(e, r, now())
+            val after = Emotions.applyReflection(e, r, now(), zone())
             feelingChanged = Emotions.changed(e, after)
             saveEmotion(after)
         }
