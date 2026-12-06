@@ -8,29 +8,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.AnthropicIoException
+import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.OverloadedException
-import com.anthropic.errors.UnauthorizedException
 import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnauthorizedException
 import com.raretango.aicompanion.avatar.AvatarController
 import com.raretango.aicompanion.avatar.AvatarLibrary
 import com.raretango.aicompanion.avatar.InstalledAvatar
 import com.raretango.aicompanion.core.Backup
+import com.raretango.aicompanion.core.Brain
+import com.raretango.aicompanion.core.Brains
 import com.raretango.aicompanion.core.BudgetExceededException
 import com.raretango.aicompanion.core.BudgetStatus
 import com.raretango.aicompanion.core.ChatMessage
 import com.raretango.aicompanion.core.ClaudeService
 import com.raretango.aicompanion.core.CompanionEngine
 import com.raretango.aicompanion.core.CompanionSettings
+import com.raretango.aicompanion.core.EmotionState
+import com.raretango.aicompanion.core.Emotions
 import com.raretango.aicompanion.core.ImageInput
+import com.raretango.aicompanion.core.Keys
 import com.raretango.aicompanion.core.Memory
+import com.raretango.aicompanion.core.PcInfo
+import com.raretango.aicompanion.core.PcLinkBackend
+import com.raretango.aicompanion.core.PcLinkClient
+import com.raretango.aicompanion.core.Personality
+import com.raretango.aicompanion.core.Profile
 import com.raretango.aicompanion.core.UsagePeriods
 import com.raretango.aicompanion.core.UsageRecord
 import com.raretango.aicompanion.data.AppPrefs
 import com.raretango.aicompanion.data.Images
 import com.raretango.aicompanion.data.SettingsRepo
 import com.raretango.aicompanion.data.SqlStore
+import com.raretango.aicompanion.llm.LlamaCppBackend
+import com.raretango.aicompanion.llm.LocalModelFile
+import com.raretango.aicompanion.llm.LocalModels
 import com.raretango.aicompanion.update.ReleaseInfo
 import com.raretango.aicompanion.update.Updater
 import com.raretango.aicompanion.voice.Voice
@@ -42,7 +55,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-enum class Screen { CHAT, SETTINGS, USAGE, MEMORIES }
+enum class Screen { CHAT, SETTINGS, USAGE, MEMORIES, PERSONALITY }
 
 data class UpdateState(
     val checking: Boolean = false,
@@ -52,12 +65,14 @@ data class UpdateState(
     val status: String? = null,
 )
 
-private const val KEY_LAST_BACKUP = "last_backup_at"
+/** A long job on a model file (import, download) with its progress. */
+data class ModelTask(val label: String, val progress: Float = 0f)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SqlStore(app)
     private val repo = SettingsRepo(app)
-    private val service = ClaudeService()
+    private val claude = ClaudeService()
+    val localModels = LocalModels(app)
     val avatars = AvatarLibrary(app)
     private val updater = Updater(app)
     val avatar = AvatarController()
@@ -65,12 +80,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var settings by mutableStateOf(repo.load()); private set
     var appPrefs by mutableStateOf(repo.loadApp()); private set
 
-    private val engine = CompanionEngine(store, service, { settings })
+    private val engine = CompanionEngine(store, ::brainFor, { settings })
     private val maintenanceLock = Mutex()
 
     var screen by mutableStateOf(Screen.CHAT)
     val messages = mutableStateListOf<ChatMessage>()
     var pending by mutableStateOf<ChatMessage?>(null); private set
+    /** The reply so far, while an offline model is writing it. */
+    var partialReply by mutableStateOf<String?>(null); private set
     var sending by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
     var notice by mutableStateOf<String?>(null)
@@ -79,48 +96,103 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var budget by mutableStateOf<BudgetStatus?>(null); private set
     val memories = mutableStateListOf<Memory>()
     var summary by mutableStateOf(""); private set
+    var emotion by mutableStateOf(EmotionState()); private set
+    var personality by mutableStateOf(Personality()); private set
     var installedAvatars by mutableStateOf<List<InstalledAvatar>>(emptyList()); private set
+    var installedModels by mutableStateOf<List<LocalModelFile>>(emptyList()); private set
+    var modelTask by mutableStateOf<ModelTask?>(null); private set
     var update by mutableStateOf(UpdateState())
     var learning by mutableStateOf(false); private set
     var backupBusy by mutableStateOf(false); private set
     var lastBackup by mutableStateOf<Long?>(null); private set
+    var syncing by mutableStateOf(false); private set
+    var lastSync by mutableStateOf<Long?>(null); private set
+    var pcInfo by mutableStateOf<PcInfo?>(null); private set
+    var pcStatus by mutableStateOf<String?>(null); private set
 
     private val voice = Voice(app) { on ->
         speaking = on
         avatar.setSpeaking(on)
+        if (!on) showExpression(Emotions.idleExpression(emotion), idle = true)
     }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            if (store.getValue(Keys.PROFILE) == null) saveProfile(settings)
             val recent = store.recentMessages(200)
-            withContext(Dispatchers.Main) {
-                messages.addAll(recent)
-                recent.lastOrNull { it.role == "assistant" }?.expression?.let { showExpression(it) }
-            }
+            withContext(Dispatchers.Main) { messages.addAll(recent) }
             refreshAll()
+            withContext(Dispatchers.Main) { showExpression(Emotions.idleExpression(emotion), idle = true) }
+            if (settings.autoSync && pcConfigured()) sync(quiet = true)
         }
     }
+
+    // ---------------------------------------------------------------- brain
+
+    private fun pcConfigured(s: CompanionSettings = settings) = s.pcAddress.isNotBlank() && s.pcToken.isNotBlank()
+
+    private fun brainFor(s: CompanionSettings): Brain = when (s.brain) {
+        Brains.LOCAL -> {
+            val path = s.localModel
+            if (path.isBlank() || !File(path).exists()) {
+                val none = Brains.unavailable("Pick an offline model in Settings > Brain.")
+                Brain(Brains.LOCAL, none, "", none, "", notReady = "Pick an offline model in Settings > Brain first.")
+            } else {
+                val backend = LlamaCppBackend(localModels, path, s.localContext)
+                Brain(Brains.LOCAL, backend, path, backend, path)
+            }
+        }
+        Brains.PC -> {
+            if (!pcConfigured(s)) {
+                val none = Brains.unavailable("Link the PC in Settings > PC link.")
+                Brain(Brains.PC, none, "", none, "", notReady = "Enter your PC's address and pairing code in Settings > PC link first.")
+            } else {
+                val backend = PcLinkBackend(PcLinkClient(s.pcAddress, s.pcToken))
+                Brain(Brains.PC, backend, "pc", backend, "pc")
+            }
+        }
+        else -> Brains.claude(s, claude)
+    }
+
+    /** Why the current brain can't talk yet, or null. */
+    fun brainProblem(): String? = brainFor(settings).notReady
+
+    // ---------------------------------------------------------------- state
 
     private suspend fun refreshAll() {
         val b = engine.budget()
         val mem = store.allMemories()
-        val sum = store.getValue(CompanionEngine.KEY_SUMMARY).orEmpty()
+        val sum = store.getValue(Keys.SUMMARY).orEmpty()
         val installed = avatars.installed()
-        val backupTime = store.getValue(KEY_LAST_BACKUP)?.toLongOrNull()
+        val models = localModels.installed()
+        val backupTime = store.getValue(Keys.LAST_BACKUP)?.toLongOrNull()
+        val syncTime = store.getValue(Keys.LAST_SYNC)?.toLongOrNull()
+        val e = engine.emotion()
+        val p = engine.personality()
         withContext(Dispatchers.Main) {
             budget = b
             memories.clear(); memories.addAll(mem)
             summary = sum
             installedAvatars = installed
+            installedModels = models
             lastBackup = backupTime
+            lastSync = syncTime
+            emotion = e
+            personality = p
         }
     }
 
     fun refresh() = viewModelScope.launch(Dispatchers.IO) { refreshAll() }
 
-    private fun showExpression(name: String) {
+    private fun showExpression(name: String, idle: Boolean = false) {
+        if (idle && (sending || speaking)) return
         expression = name
         avatar.setExpression(name)
+    }
+
+    private suspend fun reloadMessages() {
+        val recent = store.recentMessages(200)
+        withContext(Dispatchers.Main) { messages.clear(); messages.addAll(recent) }
     }
 
     // ---------------------------------------------------------------- chat
@@ -146,7 +218,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     withContext(Dispatchers.Main) {
                         pending = ChatMessage(role = "user", displayText = text, apiText = "", imagePath = file?.path, ts = System.currentTimeMillis())
                     }
-                    engine.chat(text, image, file?.path)
+                    engine.chat(text, image, file?.path) { partial ->
+                        viewModelScope.launch(Dispatchers.Main) { if (sending) partialReply = partial }
+                    }
                 }
                 messages.add(result.userMessage)
                 messages.add(result.reply)
@@ -159,21 +233,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 showExpression("sad")
             } finally {
                 pending = null
+                partialReply = null
                 sending = false
                 refresh()
             }
         }
     }
 
+    /** Stops an offline model mid-reply (what it wrote so far is kept). */
+    fun stopReply() = localModels.stop()
+
     private suspend fun maintain() {
+        var learnedSomething = false
         maintenanceLock.withLock {
             try {
-                engine.maintain()
+                learnedSomething = engine.maintain().total > 0
             } catch (e: Exception) {
                 // Learning is best-effort; it retries after the next message.
             }
             refreshAll()
         }
+        if (learnedSomething && settings.autoSync && pcConfigured()) sync(quiet = true)
     }
 
     fun learnNow() {
@@ -182,8 +262,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = maintenanceLock.withLock {
                 try {
-                    val n = engine.learn(force = true)
-                    if (n == 0) "Nothing new to learn yet." else "Learned $n new thing(s)."
+                    engine.learn(force = true).describe(settings.companionName)
                 } catch (e: Exception) {
                     friendly(e)
                 }
@@ -199,8 +278,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         is RateLimitException -> "Too many requests right now. Wait a moment and try again."
         is OverloadedException -> "Claude is busy right now. Try again in a moment."
         is AnthropicServiceException -> "Claude returned an error (${e.statusCode()}): ${e.message}"
-        is IllegalArgumentException -> e.message ?: "Invalid input."
-        is IOException, is AnthropicIoException -> "No connection. Check your internet and try again."
+        is IllegalArgumentException, is IllegalStateException -> e.message ?: "Something went wrong."
+        is IOException, is AnthropicIoException -> e.message?.takeIf { settings.brain != Brains.CLAUDE } ?: "No connection. Check your internet and try again."
+        is UnsatisfiedLinkError -> "The offline brain isn't available in this build."
         else -> e.message ?: e.javaClass.simpleName
     }
 
@@ -210,8 +290,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             maintenanceLock.withLock {
                 try { engine.learn(force = true) } catch (e: Exception) { /* keep going */ }
-                store.clearConversation()
-                store.setValue(CompanionEngine.KEY_SUMMARY, "")
+                engine.startFresh()
             }
             refreshAll()
             withContext(Dispatchers.Main) { notice = "Started a fresh conversation. She still remembers you." }
@@ -220,16 +299,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteChatHistory() {
         viewModelScope.launch(Dispatchers.IO) {
-            store.deleteChatHistory()
-            store.setValue(CompanionEngine.KEY_SUMMARY, "")
-            store.setValue(CompanionEngine.KEY_LAST_LEARNED, "0")
+            engine.deleteHistory()
             File(getApplication<Application>().filesDir, "photos").deleteRecursively()
             withContext(Dispatchers.Main) { messages.clear() }
             refreshAll()
         }
     }
 
-    // ---------------------------------------------------------------- memories
+    // ---------------------------------------------------------------- memories, feelings, personality
 
     fun addMemory(text: String) {
         if (text.isBlank()) return
@@ -241,23 +318,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteMemory(id: Long) = viewModelScope.launch(Dispatchers.IO) { store.deleteMemory(id); refreshAll() }
 
+    fun forgetEverything() = viewModelScope.launch(Dispatchers.IO) {
+        store.deleteAllMemories()
+        engine.setSummary("")
+        refreshAll()
+    }
+
+    fun updatePersonality(p: Personality) {
+        personality = p
+        viewModelScope.launch(Dispatchers.IO) { engine.savePersonality(p) }
+    }
+
     // ---------------------------------------------------------------- backup
 
     /** Suggested file name for a new backup. */
     fun backupFileName(): String = "ai-companion-backup-${java.time.LocalDate.now()}.json"
 
+    private fun profile(): Profile? = Profile.fromJson(store.getValue(Keys.PROFILE))
+
+    private fun saveProfile(s: CompanionSettings) = store.setValue(Keys.PROFILE, Profile.of(s, System.currentTimeMillis()).toJson())
+
     fun exportBackup(uri: Uri) {
         backupBusy = true
         viewModelScope.launch(Dispatchers.IO) {
             val msg = try {
-                val (json, counts) = maintenanceLock.withLock { Backup.export(store, BuildConfig.VERSION_NAME) }
+                val (json, counts) = maintenanceLock.withLock { Backup.export(store, BuildConfig.VERSION_NAME, profile()) }
                 getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
-                store.setValue(KEY_LAST_BACKUP, System.currentTimeMillis().toString())
+                store.setValue(Keys.LAST_BACKUP, System.currentTimeMillis().toString())
                 counts.describe("Backed up")
             } catch (e: Exception) {
                 "Backup failed: ${e.message}"
             }
-            withContext(Dispatchers.Main) { notice = msg; backupBusy = false; lastBackup = store.getValue(KEY_LAST_BACKUP)?.toLongOrNull() }
+            withContext(Dispatchers.Main) { notice = msg; backupBusy = false; lastBackup = store.getValue(Keys.LAST_BACKUP)?.toLongOrNull() }
         }
     }
 
@@ -266,10 +358,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = try {
                 val json = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
-                val counts = maintenanceLock.withLock { Backup.import(store, json) }
-                val recent = store.recentMessages(200)
-                withContext(Dispatchers.Main) { messages.clear(); messages.addAll(recent) }
-                counts.describe("Restored")
+                val result = maintenanceLock.withLock { Backup.merge(store, json, profile()) }
+                result.profile?.let { adoptProfile(it) }
+                reloadMessages()
+                result.counts.describe("Restored")
             } catch (e: Exception) {
                 "Restore failed: ${e.message}"
             }
@@ -278,10 +370,124 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun forgetEverything() = viewModelScope.launch(Dispatchers.IO) {
-        store.deleteAllMemories()
-        store.setValue(CompanionEngine.KEY_SUMMARY, "")
+    private suspend fun adoptProfile(p: Profile) {
+        val s = p.applyTo(settings)
+        withContext(Dispatchers.Main) { settings = s }
+        repo.save(s)
+    }
+
+    // ---------------------------------------------------------------- PC link
+
+    fun testPc() {
+        pcStatus = "Connecting…"
+        viewModelScope.launch(Dispatchers.IO) {
+            val (info, status) = try {
+                val i = PcLinkClient(settings.pcAddress, settings.pcToken).hello()
+                i to "Connected to ${i.name}" + (i.tunedModelName?.let { " · trained model ready: $it" } ?: "")
+            } catch (e: Exception) {
+                null to (e.message ?: "Couldn't connect.")
+            }
+            withContext(Dispatchers.Main) { pcInfo = info; pcStatus = status }
+        }
+    }
+
+    /** Two-way sync with the PC: both end up with the same memories, feelings, personality and chats. */
+    fun syncNow() = viewModelScope.launch(Dispatchers.IO) { sync(quiet = false) }
+
+    private suspend fun sync(quiet: Boolean) {
+        if (!pcConfigured()) {
+            if (!quiet) withContext(Dispatchers.Main) { notice = "Enter your PC's address and pairing code first." }
+            return
+        }
+        withContext(Dispatchers.Main) { syncing = true }
+        val msg = try {
+            val client = PcLinkClient(settings.pcAddress, settings.pcToken)
+            val counts = maintenanceLock.withLock {
+                val (mine, _) = Backup.export(store, BuildConfig.VERSION_NAME, profile())
+                val merged = client.sync(mine)
+                val result = Backup.merge(store, merged, profile())
+                result.profile?.let { adoptProfile(it) }
+                store.setValue(Keys.LAST_SYNC, System.currentTimeMillis().toString())
+                result.counts
+            }
+            reloadMessages()
+            if (counts.nothing) "Synced with your PC. Everything was already up to date." else counts.describe("Synced: got")
+        } catch (e: Exception) {
+            "Sync failed: ${e.message}"
+        }
         refreshAll()
+        withContext(Dispatchers.Main) {
+            syncing = false
+            if (!quiet || msg.startsWith("Synced: got")) notice = msg
+        }
+    }
+
+    /** Copies the model the PC fine-tuned onto the phone and switches to it. */
+    fun downloadTunedModel() {
+        val info = pcInfo
+        val name = (info?.tunedModelName ?: "companion-tuned").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        runModelTask("Getting her trained brain from the PC") { progress ->
+            val target = File(localModels.dir, if (name.endsWith(".gguf")) name else "$name.gguf")
+            PcLinkClient(settings.pcAddress, settings.pcToken).downloadModel(target, progress)
+            LocalModelFile(target.name.removeSuffix(".gguf"), target.path, target.length())
+        }
+    }
+
+    /** Copies the PC's avatar models to the phone. */
+    fun importAvatarsFromPc() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val client = PcLinkClient(settings.pcAddress, settings.pcToken)
+                val list = client.avatars()
+                val have = avatars.installed().map { it.name }.toSet()
+                var n = 0
+                for ((type, name, path) in list) {
+                    if (name in have) continue
+                    val ext = if (type == "vrm") ".vrm" else ".zip"
+                    val tmp = File(getApplication<Application>().cacheDir, name.replace(Regex("[^A-Za-z0-9._-]"), "_") + ext)
+                    client.downloadAvatar(path, tmp) { }
+                    try { avatars.import(Uri.fromFile(tmp)) } finally { tmp.delete() }
+                    n++
+                }
+                if (n == 0) "No new avatars on the PC." else "Copied $n avatar(s) from the PC."
+            } catch (e: Exception) {
+                "Couldn't get avatars: ${e.message}"
+            }
+            refreshAll()
+            withContext(Dispatchers.Main) { notice = msg }
+        }
+    }
+
+    // ---------------------------------------------------------------- offline models
+
+    private fun runModelTask(label: String, work: (onProgress: (Float) -> Unit) -> LocalModelFile) {
+        if (modelTask != null) return
+        modelTask = ModelTask(label)
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = try {
+                val f = work { p -> viewModelScope.launch(Dispatchers.Main) { modelTask = modelTask?.copy(progress = p) } }
+                withContext(Dispatchers.Main) { useLocalModel(f.path) }
+                "${f.name} is ready. Her brain is now offline."
+            } catch (e: Exception) {
+                e.message ?: "That didn't work."
+            }
+            refreshAll()
+            withContext(Dispatchers.Main) { modelTask = null; notice = msg }
+        }
+    }
+
+    fun importModel(uri: Uri) = runModelTask("Copying the model") { localModels.import(uri, it) }
+
+    fun downloadModel(url: String) = runModelTask("Downloading the model (once)") { localModels.download(url, it) }
+
+    fun useLocalModel(path: String) = updateSettings(settings.copy(brain = Brains.LOCAL, localModel = path))
+
+    fun deleteModel(m: LocalModelFile) {
+        viewModelScope.launch(Dispatchers.IO) {
+            localModels.delete(m.path)
+            if (settings.localModel == m.path) withContext(Dispatchers.Main) { updateSettings(settings.copy(localModel = "")) }
+            refreshAll()
+        }
     }
 
     // ---------------------------------------------------------------- usage
@@ -294,8 +500,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- settings
 
     fun updateSettings(s: CompanionSettings) {
+        val old = settings
         settings = s
         repo.save(s)
+        if (old.companionName != s.companionName || old.userName != s.userName || old.replyLength != s.replyLength) {
+            viewModelScope.launch(Dispatchers.IO) { saveProfile(s) }
+        }
+        if (old.localModel != s.localModel || old.localContext != s.localContext || (old.brain == Brains.LOCAL && s.brain != Brains.LOCAL)) {
+            viewModelScope.launch(Dispatchers.IO) { localModels.unload() }
+        }
         refresh()
     }
 
@@ -335,6 +548,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (type) {
             "error" -> error = "Avatar couldn't load: $message. Showing the built-in girl."
             "poke" -> if (!sending && !speaking) showExpression(listOf("happy", "surprised", "shy", "excited").random())
+            "loaded" -> showExpression(if (sending) "thinking" else expression)
         }
     }
 
@@ -374,6 +588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         voice.shutdown()
+        localModels.unload()
         store.close()
     }
 }

@@ -12,21 +12,6 @@ import com.anthropic.models.beta.messages.BetaOutputConfig
 import com.anthropic.models.beta.messages.BetaTextBlockParam
 import com.anthropic.models.beta.messages.MessageCreateParams
 
-/** A JPEG (or PNG/WebP) already downscaled for upload. */
-class ImageInput(val base64: String, val mediaType: String = "image/jpeg")
-
-class Turn(val role: String, val text: String, val image: ImageInput? = null)
-
-class Reply(
-    val text: String,
-    val model: String,
-    val stopReason: String,
-    val usage: UsageRecord,
-) {
-    val refused: Boolean get() = stopReason == "refusal"
-    val truncated: Boolean get() = stopReason == "max_tokens"
-}
-
 /** Thin wrapper over the Anthropic Java SDK (beta endpoint, for the refusal fallback). */
 class ClaudeService {
     private var client: AnthropicClient? = null
@@ -132,4 +117,20 @@ class ClaudeService {
         }
         return b.build()
     }
+}
+
+/** Claude as a [LlmBackend]. */
+class ClaudeBackend(private val service: ClaudeService, private val apiKey: () -> String) : LlmBackend {
+    override val label = "Claude"
+    override val supportsImages = true
+    override fun send(req: LlmRequest): Reply = service.send(
+        apiKey = apiKey(),
+        model = req.model,
+        system = req.system,
+        turns = req.turns,
+        maxTokens = req.maxTokens,
+        effort = req.effort,
+        purpose = req.purpose,
+        useFallback = req.useFallback,
+    )
 }

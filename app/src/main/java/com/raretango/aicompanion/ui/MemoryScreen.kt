@@ -44,8 +44,9 @@ fun MemoryScreen(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) 
                 Button(onClick = { vm.addMemory(newMemory); newMemory = "" }, enabled = newMemory.isNotBlank()) { Text("Remember this") }
                 OutlinedButton(onClick = vm::learnNow, enabled = !vm.learning) { Text(if (vm.learning) "Learning…" else "Learn from chat now") }
             }
-            Hint("She also learns by herself every ${vm.settings.learnEvery} messages: facts, preferences, plans, people, and patterns she notices, such as when you usually chat. Saving a memory here costs no tokens.")
+            Hint("She also learns by herself every ${vm.settings.learnEvery} messages: facts, preferences, plans, people, patterns she notices (such as when you usually chat), and thoughts of her own. Saving a memory here costs nothing.")
         }
+        FeelingsSection(vm)
         BackupSection(vm, onExport, onImport)
         if (vm.summary.isNotBlank()) {
             Section("Story so far") { Text(vm.summary, color = Color.White, fontSize = 14.sp) }
@@ -56,7 +57,7 @@ fun MemoryScreen(vm: MainViewModel, onExport: () -> Unit, onImport: () -> Unit) 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m.text, color = Color.White, fontSize = 14.sp)
-                        Text("${m.category} · " + "★".repeat(m.importance) + if (m.useCount > 0) " · recalled ${m.useCount}x" else "", color = Color(0xFF9AA3C7), fontSize = 11.sp)
+                        Text((if (m.category == "self") "her own thought" else m.category) + " · " + "★".repeat(m.importance) + if (m.useCount > 0) " · recalled ${m.useCount}x" else "", color = Color(0xFF9AA3C7), fontSize = 11.sp)
                     }
                     IconButton(onClick = { vm.deleteMemory(m.id) }) { Icon(Icons.Filled.Delete, "Forget", tint = Color(0xFFFF8A8A)) }
                 }
