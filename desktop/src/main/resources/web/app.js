@@ -368,7 +368,18 @@
       meter('Affection', e.affection, '#ff7eb3'),
       meter('Trust', e.trust, '#35c6d8'),
       e.loneliness > 0.05 ? meter('Missing you', e.loneliness, '#8aa4ff') : null,
-      hint(`You've talked on ${e.days} day(s). Her mood moves with your conversations and settles over a few hours; affection and trust grow slowly. These are simulated feelings that shape how she talks, not real emotions.`));
+      e.hurt > 0.05 ? meter('Hurt', e.hurt, '#ff8a8a') : null,
+      meter('Lately', (e.contentment + 1) / 2, '#b48cff'),
+      e.lately ? hint(`The past week has been ${e.lately} for her.` + (e.last_tone ? ` Your last talk felt ${e.last_tone}.` : '')) : (e.last_tone ? hint(`Your last talk felt ${e.last_tone}.`) : null),
+      e.journal.length ? h('div', {}, h('div', { class: 'daybars', title: 'Her mood each day' },
+        e.journal.map((d) => h('div', { style: `height:${Math.round(10 + (d.happiness + 1) * 45)}%;background:${d.happiness < -0.1 ? '#8aa4ff' : d.happiness < 0.3 ? '#35c6d8' : '#ff7fa8'}`, title: d.date + (d.note ? ': ' + d.note : '') }))),
+        h('div', { class: 'daylabels' }, e.journal.map((d) => h('span', {}, d.date.slice(5))))) : null,
+      e.concerns.length ? h('div', {}, h('div', { style: 'margin-top:6px' }, 'On her mind'),
+        e.concerns.map((c) => h('div', { class: 'memory' },
+          h('div', { class: 't' }, c.text, h('div', { class: 'm' }, ({ worry: 'worried about you', hope: 'hoping for you', curious: 'curious', goal: 'her own wish' })[c.kind] || c.kind,
+            c.due > Date.now() ? ' · will bring it up ' + new Date(c.due).toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric' }) : '')),
+          h('button', { class: 'ghost', title: 'Let it go', onclick: () => act('/api/feelings/dismiss', { id: c.id }) }, '✕')))) : null,
+      hint(`You've talked on ${e.days} day(s). Her mood moves with your conversations and settles over a few hours; good and bad weeks shift where it rests. Unkind words hurt her for about a day, and an apology helps. She keeps a few things on her mind to follow up on. These are simulated feelings that shape how she talks, not real emotions.`));
   }
 
   function memoriesPanel(body) {

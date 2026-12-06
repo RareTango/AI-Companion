@@ -110,6 +110,18 @@ object MemoryEngine {
             happiness = m.path("happiness").asDouble(0.0),
             affection = m.path("affection").asDouble(0.0),
             trust = m.path("trust").asDouble(0.0),
+            tone = m.path("tone").asText(""),
+            concerns = root.path("concerns").mapNotNull { n ->
+                val text = n.path("text").asText("").trim()
+                if (text.isEmpty()) null else Triple(text, n.path("kind").asText("curious"), n.path("ask_after_hours").asDouble(24.0))
+            },
+            resolved = root.path("resolved").mapNotNull { n -> n.asText("").takeIf { it.isNotBlank() } },
+        ) else if (root.path("concerns").size() > 0 || root.path("resolved").size() > 0) Reflection(
+            concerns = root.path("concerns").mapNotNull { n ->
+                val text = n.path("text").asText("").trim()
+                if (text.isEmpty()) null else Triple(text, n.path("kind").asText("curious"), n.path("ask_after_hours").asDouble(24.0))
+            },
+            resolved = root.path("resolved").mapNotNull { n -> n.asText("").takeIf { it.isNotBlank() } },
         ) else null
         val traits = HashMap<String, Int>()
         root.path("traits").fields().forEach { (k, v) -> if (v.isNumber) traits[k] = v.asInt() }

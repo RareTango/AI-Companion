@@ -276,4 +276,69 @@ class CoreTest {
         assertEquals(0.0, Models.byId("local:qwen").outputPerM)
         assertTrue(Models.byId("claude-haiku-5-5").outputPerM > 0)
     }
+
+    @Test
+    fun hurtFadesAndApologyHelps() {
+        val h = 3_600_000L
+        val start = EmotionState(updated = clock, lastInteraction = clock)
+        val hurt = Emotions.onUserMessage(start, "shut up, you're so annoying", clock, zone)
+        assertTrue(hurt.hurt > 0.4, "insults hurt: ${hurt.hurt}")
+        assertEquals("pouty", Emotions.idleExpression(hurt))
+        assertTrue(Emotions.describe(hurt, "friend", clock + h).contains("hurt"))
+        val sorry = Emotions.onUserMessage(hurt, "I'm sorry, I didn't mean it", clock + h, zone)
+        assertTrue(sorry.hurt < hurt.hurt * 0.5, "an apology helps: ${sorry.hurt}")
+        assertTrue(sorry.happiness > Emotions.decay(hurt, clock + h, zone).happiness)
+        // Without an apology it still fades within a couple of days.
+        assertTrue(Emotions.decay(hurt, clock + 48 * h, zone).hurt < 0.1)
+    }
+
+    @Test
+    fun concernsComeUpWhenDueAndGetResolved() {
+        val h = 3_600_000L
+        val r = MemoryEngine.parseExtraction(
+            """{"add":[],"mood":{"feeling":"I hope it goes well","happiness":0.1,"tone":"deep"},
+               "concerns":[{"text":"how their job interview went","kind":"hope","ask_after_hours":20},
+                           {"text":"wants to hear their favourite song","kind":"goal","ask_after_hours":0}],"resolved":[]}""",
+        ).mood
+        assertNotNull(r)
+        var e = Emotions.applyReflection(EmotionState(updated = clock), r, clock, zone)
+        assertEquals("deep", e.lastTone)
+        assertEquals(2, e.concerns.size)
+        // Only the goal is due right away; the interview comes up the next day.
+        assertEquals(listOf("wants to hear their favourite song"), Emotions.dueConcerns(e, clock + h).map { it.text })
+        val nextDay = clock + 21 * h
+        assertTrue(Emotions.describe(e, "friend", nextDay).contains("how their job interview went"))
+        // Survives a JSON round trip (and so syncs between phone and PC).
+        e = Emotions.fromJson(Emotions.toJson(e))
+        assertEquals(2, e.concerns.size)
+        assertEquals("hope", e.concerns.first().kind)
+        // The learning step resolves it once it came up.
+        val id = e.concerns.first { it.kind == "hope" }.id
+        e = Emotions.applyReflection(e, Reflection(resolved = listOf(id)), nextDay, zone)
+        assertEquals(listOf("goal"), e.concerns.map { it.kind })
+        // A due concern that never fits is dropped after a few messages.
+        repeat(4) { e = Emotions.noteMentioned(e, Emotions.dueConcerns(e, nextDay), nextDay) }
+        assertTrue(e.concerns.isEmpty())
+    }
+
+    @Test
+    fun journalAndLongTermMood() {
+        val day = 86_400_000L
+        var e = EmotionState(updated = clock, lastInteraction = clock, happiness = 0.7, contentment = 0.0)
+        for (d in 0 until 5) e = Emotions.onUserMessage(e, "haha thanks, you're the best", clock + d * day, zone)
+        assertEquals(5, e.journal.size)
+        assertNotNull(Emotions.lately(e))
+        assertTrue(e.contentment > 0.2, "good days lift her long-term mood: ${e.contentment}")
+        e = Emotions.applyReflection(e, Reflection(feeling = "Today was lovely"), clock + 4 * day, zone)
+        assertEquals("Today was lovely", e.journal.last().note)
+        assertEquals(e.journal, Emotions.fromJson(Emotions.toJson(e)).journal)
+    }
+
+    @Test
+    fun personaGuidesFeelingsAndPartnerAffection() {
+        val partner = Prompts.persona(CompanionSettings(), Personality(relationship = "girlfriend"))
+        assertTrue(partner.contains("forgive them when they apologise"))
+        assertTrue(partner.contains("never sexually explicit"))
+        assertFalse(Prompts.persona(CompanionSettings(), Personality(relationship = "friend")).contains("pet names"))
+    }
 }
