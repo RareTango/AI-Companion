@@ -149,6 +149,7 @@ class Server(private val c: Companion, private val port: Int) {
                     .put("name", runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrDefault("PC"))
                     .put("version", c.version).put("companion", s.companionName).put("brain", s.brain)
                     .put("model", if (s.brain == Brains.CLAUDE) s.chatModel else s.localModel)
+                o.put("custom_voice", c.voice.enabled() && c.voice.toolsInstalled())
                 c.tunedModel()?.let { f -> o.putObject("tuned_model").put("name", f.name.removeSuffix(".gguf")).put("size", f.length()).put("updated", f.lastModified()) }
                 sendJson(ex, 200, o)
             }
@@ -160,6 +161,11 @@ class Server(private val c: Companion, private val port: Int) {
             LinkProtocol.MODEL -> {
                 val f = c.tunedModel() ?: throw HttpError(404, "No trained model yet. Train one in the PC client first.")
                 sendFile(ex, f, "application/octet-stream", f.name)
+            }
+            LinkProtocol.TTS -> {
+                if (!c.voice.enabled()) throw HttpError(409, "Her custom voice is off on the PC.")
+                val o = json(ex)
+                sendVoice(ex, o.path("text").asText(""), o.path("expression").asText(null))
             }
             LinkProtocol.AVATARS -> {
                 val arr = mapper.createArrayNode()
@@ -254,8 +260,42 @@ class Server(private val c: Companion, private val port: Int) {
                 c.updateSettings(c.config.settings.copy(brain = Brains.LOCAL, localModel = name))
                 sendJson(ex, 200, state().put("notice", "She's now using her trained brain."))
             }
+            "/api/voice/install" -> { c.voice.installTools(); sendJson(ex, 200, state()) }
+            "/api/voice/start" -> { c.voice.ensureServer(); sendJson(ex, 200, state()) }
+            "/api/voice/stop" -> { c.voice.stopServer(); sendJson(ex, 200, state()) }
+            "/api/voice/say" -> {
+                val o = json(ex)
+                sendVoice(ex, o.path("text").asText(""), o.path("expression").asText(null), o.path("sample").asText(c.config.prefs.customVoice))
+            }
+            "/api/voice/sample" -> {
+                val f = c.voice.sampleFile(query(ex)["file"].orEmpty()) ?: throw HttpError(404, "No such recording")
+                sendFile(ex, f, "audio/wav")
+            }
+            "/api/voice/samples/import" -> {
+                val s = c.voice.importSample(query(ex)["name"] ?: "voice", ex.requestBody.readBytes())
+                // A new recording becomes her voice straight away.
+                c.config.update(p = c.config.prefs.copy(customVoice = s.file))
+                sendJson(ex, 200, state().put("notice", "Saved \"${s.name}\" (${"%.0f".format(s.seconds)} s) as her voice."))
+            }
+            "/api/voice/samples/delete" -> {
+                val file = json(ex).path("file").asText()
+                c.voice.deleteSample(file)
+                if (c.config.prefs.customVoice == file) c.config.update(p = c.config.prefs.copy(customVoice = ""))
+                sendJson(ex, 200, state())
+            }
             else -> throw HttpError(404, "Unknown request")
         }
+    }
+
+    /** Her custom voice as a WAV, or 503 with a reason when it isn't available (the caller falls back to the system voice). */
+    private fun sendVoice(ex: HttpExchange, text: String, expression: String?, sample: String = c.config.prefs.customVoice) {
+        if (text.isBlank()) throw HttpError(400, "Nothing to say.")
+        val wav = try {
+            c.voice.speak(text.take(4000), expression, sample)
+        } catch (e: VoiceStudio.VoiceUnavailable) {
+            throw HttpError(503, e.message ?: "Her voice isn't available.")
+        }
+        send(ex, 200, "audio/wav", wav)
     }
 
     private fun chat(req: JsonNode): ObjectNode {
@@ -314,6 +354,9 @@ class Server(private val c: Companion, private val port: Int) {
         if (o.has("voice_enabled")) p = p.copy(voiceEnabled = o.path("voice_enabled").asBoolean())
         if (o.has("speech_rate")) p = p.copy(speechRate = o.path("speech_rate").asDouble(1.0))
         if (o.has("speech_pitch")) p = p.copy(speechPitch = o.path("speech_pitch").asDouble(1.25))
+        if (o.has("voice_engine")) p = p.copy(voiceEngine = if (o.path("voice_engine").asText() == "custom") "custom" else "system")
+        if (o.has("custom_voice")) p = p.copy(customVoice = o.path("custom_voice").asText(""))
+        if (o.has("voice_expressiveness")) p = p.copy(voiceExpressiveness = o.path("voice_expressiveness").asDouble(0.5).coerceIn(0.0, 1.0))
         str("avatar_type")?.let { p = p.copy(avatarType = it) }
         str("avatar_path")?.let { p = p.copy(avatarPath = it) }
         str("python_path")?.let { p = p.copy(pythonPath = it.trim()) }
@@ -321,7 +364,12 @@ class Server(private val c: Companion, private val port: Int) {
         str("train_quant")?.let { p = p.copy(trainQuant = it) }
         if (o.has("train_epochs")) p = p.copy(trainEpochs = o.path("train_epochs").asInt(2).coerceIn(1, 10))
         if (o.has("allow_phones")) p = p.copy(allowPhones = o.path("allow_phones").asBoolean())
+        val engineChanged = p.voiceEngine != c.config.prefs.voiceEngine
         if (p != c.config.prefs) c.config.update(p = p)
+        if (engineChanged) {
+            // Free the graphics card and memory when her custom voice is off.
+            if (p.voiceEngine == "custom") Thread { c.voice.ensureServer() }.start() else c.voice.stopServer()
+        }
     }
 
     private fun lanAddresses(): List<String> = runCatching {
@@ -343,6 +391,7 @@ class Server(private val c: Companion, private val port: Int) {
         pc.put("voice_enabled", p.voiceEnabled).put("speech_rate", p.speechRate).put("speech_pitch", p.speechPitch)
             .put("avatar_type", p.avatarType).put("avatar_path", p.avatarPath).put("python_path", p.pythonPath)
             .put("train_base_model", p.trainBaseModel).put("train_epochs", p.trainEpochs).put("train_quant", p.trainQuant)
+            .put("voice_engine", p.voiceEngine).put("custom_voice", p.customVoice).put("voice_expressiveness", p.voiceExpressiveness)
             .put("allow_phones", p.allowPhones).put("pairing_code", p.pairingCode).put("port", port)
         val addrs = pc.putArray("addresses"); lanAddresses().forEach { addrs.add(it) }
         c.store.getValue(Keys.LAST_SYNC)?.toLongOrNull()?.let { pc.put("last_sync", it) }
@@ -379,6 +428,13 @@ class Server(private val c: Companion, private val port: Int) {
         t.progress?.let { tr.put("progress", it) }
         val log = tr.putArray("log"); t.log.takeLast(60).forEach { log.add(it) }
         c.tunedModel()?.let { f -> tr.put("tuned_model", f.path).put("tuned_size", f.length()).put("tuned_ollama", p.tunedOllamaName) }
+        val v = c.voice.status
+        val vo = o.putObject("voice")
+        vo.put("installed", c.voice.toolsInstalled()).put("installing", v.installing).put("server", v.serverState)
+            .put("phase", v.phase).put("device", v.device).put("error", v.error)
+        val vlog = vo.putArray("log"); v.log.takeLast(40).forEach { vlog.add(it) }
+        val samples = vo.putArray("samples")
+        c.voice.samples().forEach { samples.addObject().put("file", it.file).put("name", it.name).put("seconds", it.seconds) }
         c.lastNotice?.let { o.put("notice", it); c.lastNotice = null }
         return o
     }

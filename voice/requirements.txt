@@ -1,0 +1,4 @@
+# Her custom voice ("Install voice tools" puts these in a private venv, separate from training).
+chatterbox-tts
+# Chatterbox's audio watermarker still imports pkg_resources, which newer setuptools dropped.
+setuptools<81

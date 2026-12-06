@@ -20,6 +20,12 @@ data class PcPrefs(
     val voiceEnabled: Boolean = true,
     val speechRate: Double = 1.0,
     val speechPitch: Double = 1.25,
+    /** system = the computer's built-in voices; custom = her own cloned voice (see VoiceStudio). */
+    val voiceEngine: String = "system",
+    /** File name of the voice sample in voice/samples; blank = the voice model's own default voice. */
+    val customVoice: String = "",
+    /** How much her feelings show in her custom voice, 0..1. */
+    val voiceExpressiveness: Double = 0.5,
     /** builtin | live2d | vrm */
     val avatarType: String = "builtin",
     val avatarPath: String = "",
@@ -93,6 +99,9 @@ class Config(private val file: File) {
             voiceEnabled = p.path("voice_enabled").asBoolean(dp.voiceEnabled),
             speechRate = p.path("speech_rate").asDouble(dp.speechRate),
             speechPitch = p.path("speech_pitch").asDouble(dp.speechPitch),
+            voiceEngine = p.str("voice_engine", dp.voiceEngine),
+            customVoice = p.str("custom_voice", dp.customVoice),
+            voiceExpressiveness = p.path("voice_expressiveness").asDouble(dp.voiceExpressiveness),
             avatarType = p.str("avatar_type", dp.avatarType),
             avatarPath = p.str("avatar_path", dp.avatarPath),
             pythonPath = p.str("python_path", dp.pythonPath),
@@ -121,6 +130,7 @@ class Config(private val file: File) {
         val p = root.putObject("pc")
         p.put("port", prefs.port).put("pairing_code", prefs.pairingCode).put("allow_phones", prefs.allowPhones)
             .put("voice_enabled", prefs.voiceEnabled).put("speech_rate", prefs.speechRate).put("speech_pitch", prefs.speechPitch)
+            .put("voice_engine", prefs.voiceEngine).put("custom_voice", prefs.customVoice).put("voice_expressiveness", prefs.voiceExpressiveness)
             .put("avatar_type", prefs.avatarType).put("avatar_path", prefs.avatarPath).put("python_path", prefs.pythonPath)
             .put("train_base_model", prefs.trainBaseModel).put("train_epochs", prefs.trainEpochs).put("train_quant", prefs.trainQuant)
             .put("tuned_model_path", prefs.tunedModelPath).put("tuned_ollama_name", prefs.tunedOllamaName)

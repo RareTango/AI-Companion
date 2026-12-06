@@ -47,7 +47,9 @@ import com.raretango.aicompanion.llm.LocalModels
 import com.raretango.aicompanion.update.ReleaseInfo
 import com.raretango.aicompanion.update.Updater
 import com.raretango.aicompanion.voice.Voice
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -203,7 +205,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         notice = null
         sending = true
-        voice.stop()
+        stopSpeaking()
         showExpression("thinking")
         viewModelScope.launch {
             try {
@@ -226,7 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 messages.add(result.reply)
                 notice = result.notice
                 showExpression(result.reply.expression ?: "neutral")
-                if (appPrefs.voiceEnabled) voice.speak(result.reply.displayText, appPrefs.speechRate, appPrefs.speechPitch)
+                speakReply(result.reply.displayText, result.reply.expression)
                 viewModelScope.launch(Dispatchers.IO) { maintain() }
             } catch (e: Exception) {
                 error = friendly(e)
@@ -284,7 +286,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else -> e.message ?: e.javaClass.simpleName
     }
 
-    fun stopSpeaking() = voice.stop()
+    fun stopSpeaking() {
+        speakJob?.cancel()
+        speakJob = null
+        voice.stop()
+    }
+
+    private var speakJob: Job? = null
+    /** After the PC couldn't speak (away from home, PC off), use the phone's voice for a while. */
+    @Volatile private var pcVoiceRetryAt = 0L
+
+    /** Says her reply: in her custom voice from the PC when it's reachable, else with the phone's voice. */
+    private fun speakReply(text: String, expression: String?) {
+        val a = appPrefs
+        if (!a.voiceEnabled) return
+        val s = settings
+        if (!a.pcVoice || s.pcAddress.isBlank() || s.pcToken.isBlank() || System.currentTimeMillis() < pcVoiceRetryAt) {
+            voice.speak(text, a.speechRate, a.speechPitch)
+            return
+        }
+        speakJob?.cancel()
+        speakJob = viewModelScope.launch {
+            val wav = withContext(Dispatchers.IO) {
+                try {
+                    PcLinkClient(s.pcAddress, s.pcToken).speak(Voice.clean(text), expression)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    pcVoiceRetryAt = System.currentTimeMillis() + 2 * 60_000L
+                    null
+                }
+            }
+            if (wav == null || !voice.playWav(wav)) voice.speak(text, a.speechRate, a.speechPitch)
+        }
+    }
 
     fun startFreshConversation() {
         viewModelScope.launch(Dispatchers.IO) {
