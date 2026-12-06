@@ -16,6 +16,8 @@ data class AppPrefs(
     val voiceEnabled: Boolean = true,
     val speechRate: Float = 1.0f,
     val speechPitch: Float = 1.25f,
+    /** Use her custom (cloned) voice from the PC client when the phone can reach it. */
+    val pcVoice: Boolean = true,
     /** builtin | live2d | vrm */
     val avatarType: String = "builtin",
     /** Path under the app's models folder, e.g. "live2d/hiyori/hiyori.model3.json". */
@@ -95,6 +97,7 @@ class SettingsRepo(context: Context) {
             voiceEnabled = prefs.getBoolean("voice_enabled", d.voiceEnabled),
             speechRate = prefs.getFloat("speech_rate", d.speechRate),
             speechPitch = prefs.getFloat("speech_pitch", d.speechPitch),
+            pcVoice = prefs.getBoolean("pc_voice", d.pcVoice),
             avatarType = prefs.getString("avatar_type", d.avatarType)!!,
             avatarPath = prefs.getString("avatar_path", d.avatarPath)!!,
         )
@@ -105,6 +108,7 @@ class SettingsRepo(context: Context) {
             .putBoolean("voice_enabled", a.voiceEnabled)
             .putFloat("speech_rate", a.speechRate)
             .putFloat("speech_pitch", a.speechPitch)
+            .putBoolean("pc_voice", a.pcVoice)
             .putString("avatar_type", a.avatarType)
             .putString("avatar_path", a.avatarPath)
             .apply()

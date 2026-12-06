@@ -34,6 +34,10 @@ val bundle by tasks.registering(Sync::class) {
         into("trainer")
         exclude("**/__pycache__/**", "**/.venv/**", "**/out/**")
     }
+    from(file("../voice")) {
+        into("voice")
+        exclude("**/__pycache__/**")
+    }
     into(bundled)
 }
 sourceSets["main"].resources.srcDir(bundled)

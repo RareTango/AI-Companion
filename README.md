@@ -26,7 +26,8 @@ over time and has moods and a personality of her own. She can run on Claude (Ant
 - **Animated avatar** with expressions and lip-sync: the built-in android girl, any **Live2D**
   Cubism 3+ model (`.zip`), or any **VRM** 0.x / 1.0 3D model (`.vrm`, e.g. from VRoid Studio).
 - **Sees**: share a photo and she reacts to it (Claude, or a vision model such as gemma3 on the PC).
-- **Voice**: speech-to-text input and text-to-speech replies.
+- **Voice**: speech-to-text input and spoken replies, either with the device's built-in voices or
+  in **her own custom voice**, cloned on your PC from a 10-20 second recording (see below).
 - **Usage meter** for Claude: tokens and cost per day/week, limits, breakdown by model.
 - **Backup**: one file with memories, feelings, personality, the story so far, chats and usage. The
   phone and PC use the same format.
@@ -50,6 +51,13 @@ It needs Java 17 or newer (e.g. from adoptium.net). Double-click it or run
   - **Get her trained brain** and **copy avatars** from the PC.
 
   The link is plain HTTP protected by the pairing code: use it on your home network only.
+- **Her own voice** (Settings > Voice > Her own voice): record 10-20 seconds of speech in the
+  browser, or upload a recording, and she speaks in that voice. Her mood shapes how expressive she
+  sounds. It uses Chatterbox (MIT license), which runs on your PC after a one-time ~6 GB install:
+  fast with an NVIDIA graphics card, a few seconds per sentence on the CPU. The phone uses this
+  voice too whenever it can reach the PC, and its own voice otherwise. Only clone a voice you have
+  the right to use (your own, or someone who agreed). The model adds an inaudible watermark marking
+  the audio as AI-made.
 - **Training** (fine-tuning): turns everything she is into a new model. Your real chats teach her
   voice, each memory becomes practice questions, and her thoughts, traits and relationship teach
   her identity. Click "Install training tools" once, pick a base model and start. The result is a
@@ -105,6 +113,7 @@ modules on a machine without the Android SDK.
 - `desktop/`: the PC client: a small local web server (`Server.kt`), SQLite store, training runner,
   and the browser UI in `src/main/resources/web` (it reuses the phone's avatar page).
 - `trainer/`: the fine-tuning script the PC client runs (`train.py`).
+- `voice/`: the voice-cloning server the PC client runs (`voice_server.py`).
 - `avatar-web/`: sources for the bundled Live2D / VRM renderer scripts (`npm install && npm run build`).
 
 Live2D models and the Cubism runtime are Live2D Inc. products under their own licenses; VRM models

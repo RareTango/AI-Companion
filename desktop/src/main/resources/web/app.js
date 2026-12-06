@@ -95,17 +95,100 @@
   }
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = pickVoice;
 
-  function speak(text) {
-    if (!state || !state.pc.voice_enabled || !('speechSynthesis' in window)) return;
+  function speakSystem(text) {
+    if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = state.pc.speech_rate; u.pitch = Math.min(2, state.pc.speech_pitch);
     const v = pickVoice(); if (v) u.voice = v;
-    u.onstart = () => { setSpeaking(true); $('stopVoice').classList.remove('hidden'); };
-    u.onend = u.onerror = () => { setSpeaking(false); $('stopVoice').classList.add('hidden'); if (!sending && state) setExpression(state.emotion.idle); };
+    u.onstart = () => speakingOn(true);
+    u.onend = u.onerror = () => speakingOn(false);
     speechSynthesis.speak(u);
   }
-  $('stopVoice').onclick = () => speechSynthesis.cancel();
+
+  function speakingOn(on) {
+    setSpeaking(on);
+    $('stopVoice').classList.toggle('hidden', !on);
+    if (!on && !sending && state) setExpression(state.emotion.idle);
+  }
+
+  // Her custom voice: each sentence is made on the PC while the previous one plays.
+  let voiceRun = 0;
+  let audio = null;
+  let warnedLoading = false;
+  const isSpeaking = () => !!audio || (window.speechSynthesis && speechSynthesis.speaking);
+
+  function sentences(text) {
+    const parts = text.replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*["')\]]*\s*/g) || [text];
+    const out = [];
+    for (const p of parts) {
+      if (out.length && (out[out.length - 1].length < 40 || p.trim().length < 12)) out[out.length - 1] += p;
+      else out.push(p);
+    }
+    return out.map((x) => x.trim()).filter((x) => /\w/.test(x));
+  }
+
+  async function voiceClip(text, expression, sample) {
+    const res = await fetch('/api/voice/say', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, expression, sample }) });
+    if (!res.ok) {
+      let msg = 'Her voice failed.'; try { msg = (await res.json()).error || msg; } catch (e) { /* not json */ }
+      const err = new Error(msg); err.status = res.status; throw err;
+    }
+    return URL.createObjectURL(await res.blob());
+  }
+
+  function play(url, run) {
+    return new Promise((resolve) => {
+      if (run !== voiceRun) { URL.revokeObjectURL(url); return resolve(); }
+      audio = new Audio(url);
+      audio.onended = audio.onerror = audio.onpause = () => { URL.revokeObjectURL(url); resolve(); };
+      audio.play().catch(() => resolve());
+    });
+  }
+
+  async function speakCustom(text, expression, sample) {
+    const run = ++voiceRun;
+    const parts = sentences(text);
+    if (!parts.length) return;
+    let next = voiceClip(parts[0], expression, sample);
+    speakingOn(true);
+    try {
+      for (let i = 0; i < parts.length && run === voiceRun; i++) {
+        const url = await next;
+        next = i + 1 < parts.length ? voiceClip(parts[i + 1], expression, sample) : null;
+        if (next) next.catch(() => {}); // a failure is reported when it's awaited
+        await play(url, run);
+        audio = null;
+      }
+    } catch (e) {
+      audio = null;
+      if (run !== voiceRun) return;
+      // Still loading (or broken): use the computer's voice this time so she isn't silent.
+      if (e.status === 503) {
+        if (!warnedLoading) { banner(e.message + ' Using the computer\u2019s voice until it\u2019s ready.'); warnedLoading = true; }
+      } else banner(e.message, true);
+      speakSystem(text);
+      return;
+    }
+    if (run === voiceRun) speakingOn(false);
+  }
+
+  function speak(text, expression) {
+    if (!state || !state.pc.voice_enabled) return;
+    stopSpeaking();
+    if (state.pc.voice_engine === 'custom' && state.voice.installed) speakCustom(text, expression, state.pc.custom_voice);
+    else speakSystem(text);
+  }
+
+  function stopSpeaking() {
+    voiceRun++;
+    if (audio) { audio.pause(); audio = null; }
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    setSpeaking(false);
+    $('stopVoice').classList.add('hidden');
+  }
+  $('stopVoice').onclick = stopSpeaking;
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) $('mic').classList.add('hidden');
@@ -159,7 +242,7 @@
     sending = true;
     $('send').disabled = true;
     banner(null);
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopSpeaking();
     setExpression('thinking');
     const photo = attached;
     messages.push({ role: 'user', text, photo: photo && photo.url });
@@ -174,7 +257,7 @@
       messages.push(r.user, r.reply);
       setExpression(r.reply.expression || 'neutral');
       if (r.notice) banner(r.notice);
-      speak(r.reply.text);
+      speak(r.reply.text, r.reply.expression);
     } catch (err) {
       banner(err.message, true);
       setExpression('sad');
@@ -348,6 +431,137 @@
       hint('This shapes how she talks with every brain, on the PC and on the phone, and it\u2019s what fine-tuning teaches her.')));
   }
 
+  // ------------------------------------------------------------ her custom voice
+
+  const READ_ALOUD = 'Hi, it’s me! I’ve been thinking about you all day. Do you want to hear something funny? ' +
+    'This morning I tried to make pancakes, and the first one landed on the floor. Oh well, the second one was perfect! ' +
+    'Anyway, tell me about your day. I really want to know.';
+  let recorder = null;   // {rec, chunks, started, timer}
+  let voiceName = '';
+
+  /** Any recording or audio file -> mono 24 kHz 16-bit WAV, silence trimmed, at most 30 s, evened out in volume. */
+  async function toWav(blob) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let decoded;
+    try { decoded = await ctx.decodeAudioData(await blob.arrayBuffer()); }
+    catch (e) { throw new Error('Couldn’t read that audio file. Try a WAV, MP3, M4A or OGG.'); }
+    finally { ctx.close(); }
+    const rate = 24000;
+    const frames = Math.ceil(decoded.duration * rate);
+    const off = new OfflineAudioContext(1, frames, rate);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    let data = (await off.startRendering()).getChannelData(0);
+    let peak = 0; for (const x of data) peak = Math.max(peak, Math.abs(x));
+    if (peak < 0.01) throw new Error('That recording is silent. Check your microphone.');
+    const th = peak * 0.05;
+    let a = 0, b = data.length - 1;
+    while (a < b && Math.abs(data[a]) < th) a++;
+    while (b > a && Math.abs(data[b]) < th) b--;
+    data = data.slice(Math.max(0, a - rate * 0.2), Math.min(data.length, b + rate * 0.3, a + rate * 30));
+    const gain = 0.9 / peak;
+    const buf = new ArrayBuffer(44 + data.length * 2), v = new DataView(buf);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + data.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, data.length * 2, true);
+    for (let i = 0; i < data.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i] * gain)) * 32767, true);
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  async function saveSample(blob, name) {
+    try {
+      banner('Preparing the recording…');
+      const wav = await toWav(blob);
+      await act('/api/voice/samples/import?name=' + encodeURIComponent(name || 'her voice'), undefined, { raw: wav });
+    } catch (e) { banner(e.message, true); }
+  }
+
+  async function toggleRecording() {
+    if (recorder) { recorder.rec.stop(); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { banner('Couldn’t use the microphone: ' + e.message, true); return; }
+    const rec = new MediaRecorder(stream);
+    recorder = { rec, chunks: [], started: Date.now(), timer: setInterval(() => { const b = $('recBtn'); if (b && recorder) b.textContent = `■ Stop recording (${Math.floor((Date.now() - recorder.started) / 1000)} s)`; }, 500) };
+    rec.ondataavailable = (e) => recorder && recorder.chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const r = recorder; recorder = null; clearInterval(r.timer);
+      renderPanel();
+      saveSample(new Blob(r.chunks, { type: rec.mimeType }), voiceName || 'my recording');
+    };
+    rec.start();
+    renderPanel();
+  }
+
+  function voiceCard() {
+    const pc = state.pc, v = state.voice;
+    const custom = pc.voice_engine === 'custom';
+    const c = card('Voice',
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: pc.voice_enabled, onchange: (e) => saveSetting({ voice_enabled: e.target.checked }, true) }), 'Read her replies aloud'),
+      chips([['system', 'Computer voice'], ['custom', 'Her own voice (cloned)']], custom ? 'custom' : 'system', (x) => saveSetting({ voice_engine: x }, true)));
+    if (!custom) {
+      c.append(
+        h('div', {}, `Voice speed ${pc.speech_rate.toFixed(1)}x`),
+        h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.1, value: pc.speech_rate, onchange: (e) => saveSetting({ speech_rate: +e.target.value }, true) }),
+        h('div', {}, `Voice pitch ${pc.speech_pitch.toFixed(2)}`),
+        h('input', { type: 'range', min: 0.7, max: 1.8, step: 0.05, value: pc.speech_pitch, onchange: (e) => saveSetting({ speech_pitch: +e.target.value }, true) }),
+        hint('Uses your computer’s built-in voices. Pick "Her own voice" to give her a unique voice cloned from a short recording.'));
+      return c;
+    }
+    // 1. tools
+    if (!v.installed) {
+      c.append(
+        h('div', {}, v.installing ? (v.phase || 'Installing…') : 'Her own voice needs a voice model on this PC (one-time setup).'),
+        v.installing ? null : h('button', { onclick: () => act('/api/voice/install') }, 'Install voice tools'),
+        hint('Downloads about 6 GB (Python packages and the Chatterbox voice model, MIT license). It runs entirely on this computer. ' +
+          'Fast with an NVIDIA graphics card; on the CPU each sentence takes a few seconds. Needs Python 3.10-3.13.'));
+    } else {
+      const states = {
+        off: 'Her voice isn’t loaded.', starting: v.phase || 'Loading her voice…',
+        ready: 'Her voice is ready' + (v.device === 'cuda' ? ' (on the graphics card).' : v.device === 'cpu' ? ' (on the CPU: replies take a few seconds to start).' : '.'),
+        error: 'Her voice couldn’t load.',
+      };
+      c.append(h('div', { style: v.server === 'error' ? 'color:var(--bad)' : '' }, states[v.server] || v.server));
+      if (v.server === 'off' || v.server === 'error') c.append(h('div', { class: 'row' }, h('button', { class: 'secondary', onclick: () => act('/api/voice/start') }, 'Load her voice')));
+    }
+    if (v.error) c.append(h('div', { style: 'color:var(--bad);font-size:13px' }, v.error));
+    if ((v.installing || v.server === 'starting' || v.error) && v.log.length) {
+      const pre = h('pre', { class: 'log' }, v.log.join('\n')); c.append(pre); setTimeout(() => { pre.scrollTop = pre.scrollHeight; });
+    }
+    // 2. which voice
+    c.append(h('div', {}, 'Her voice'));
+    const list = h('div', { class: 'chips' }, h('button', { class: 'chip' + (!pc.custom_voice ? ' on' : ''), onclick: () => saveSetting({ custom_voice: '' }, true) }, 'Model’s default voice'));
+    v.samples.forEach((x) => list.append(h('button', { class: 'chip' + (x.file === pc.custom_voice ? ' on' : ''), onclick: () => saveSetting({ custom_voice: x.file }, true) }, `${x.name} (${Math.round(x.seconds)} s)`)));
+    c.append(list);
+    const sel = v.samples.find((x) => x.file === pc.custom_voice);
+    if (sel) {
+      c.append(h('div', { class: 'row' },
+        h('button', { class: 'secondary', onclick: () => new Audio('/api/voice/sample?file=' + encodeURIComponent(sel.file)).play() }, '▶ Hear the recording'),
+        h('button', { class: 'danger', onclick: () => confirm(`Delete the recording "${sel.name}"?`) && act('/api/voice/samples/delete', { file: sel.file }) }, 'Delete it')));
+    }
+    c.append(h('div', { class: 'row' },
+      h('button', { disabled: !v.installed || v.server !== 'ready', onclick: () => { stopSpeaking(); speakCustom('Hi! This is how I sound now. Do you like it? I can sound really excited, too!', 'happy', pc.custom_voice); } }, '▶ Test her voice'),
+      v.installed && v.server !== 'ready' ? hint('Available once her voice has loaded.') : null));
+    c.append(h('div', {}, `How much her feelings show: ${Math.round(pc.voice_expressiveness * 100)}%`),
+      h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: pc.voice_expressiveness, onchange: (e) => saveSetting({ voice_expressiveness: +e.target.value }, true) }),
+      hint('Her voice follows her mood: brighter when she’s happy or excited, softer when she’s sad or sleepy.'));
+    // 3. new voice
+    const secs = recorder ? Math.floor((Date.now() - recorder.started) / 1000) : 0;
+    c.append(h('h3', { style: 'margin-top:6px' }, 'Make a new voice'),
+      hint('Record 10-20 seconds of clear speech in a quiet room, in the tone she should have (reading the text below works well), or upload a recording. The voice is copied from it.'),
+      h('div', { class: 'card', style: 'background:rgba(255,255,255,0.04);font-size:14px' }, READ_ALOUD),
+      h('label', { class: 'field' }, 'Name for this voice', h('input', { id: 'voiceName', type: 'text', value: voiceName, placeholder: 'e.g. soft and sweet', oninput: (e) => { voiceName = e.target.value; } })),
+      h('div', { class: 'row' },
+        h('button', { id: 'recBtn', class: recorder ? 'danger' : '', onclick: toggleRecording }, recorder ? `■ Stop recording (${secs} s)` : '● Record'),
+        h('label', { class: 'chip', style: 'cursor:pointer' }, 'Upload a recording…', h('input', { type: 'file', accept: 'audio/*,.wav,.mp3,.m4a,.ogg,.flac', hidden: true, onchange: (e) => {
+          const f = e.target.files[0]; if (f) saveSample(f, voiceName || f.name);
+        } }))),
+      hint('Only use a voice you have the right to use: your own, or someone who agreed to it. Don’t copy a real person’s voice without their permission. ' +
+        'The voice model adds an inaudible watermark to what it says, so it can be recognised as AI-made.'));
+    return c;
+  }
+
   function settingsPanel(body) {
     const s = state.settings;
     const pc = state.pc;
@@ -383,12 +597,9 @@
       field('Her name', 'cname', s.companion_name, (v) => saveSetting({ companion_name: v })),
       field('Your name', 'uname', s.user_name, (v) => saveSetting({ user_name: v })),
       h('div', {}, 'Reply length'), chips([['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']], s.reply_length, (v) => saveSetting({ reply_length: v }, true)),
-      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: pc.voice_enabled, onchange: (e) => saveSetting({ voice_enabled: e.target.checked }, true) }), 'Read replies aloud'),
-      h('div', {}, `Voice speed ${pc.speech_rate.toFixed(1)}x`),
-      h('input', { type: 'range', min: 0.6, max: 1.6, step: 0.1, value: pc.speech_rate, onchange: (e) => saveSetting({ speech_rate: +e.target.value }, true) }),
-      h('div', {}, `Voice pitch ${pc.speech_pitch.toFixed(2)}`),
-      h('input', { type: 'range', min: 0.7, max: 1.8, step: 0.05, value: pc.speech_pitch, onchange: (e) => saveSetting({ speech_pitch: +e.target.value }, true) }),
-      hint('Voice uses your computer\u2019s built-in text-to-speech voices.')));
+      hint('Her voice is set up in the Voice section below.')));
+
+    body.append(voiceCard());
 
     const av = card('Avatar',
       chips([['builtin|', 'Built-in android girl'], ...state.avatars.map((a) => [a.type + '|' + a.path, a.name + (a.type === 'vrm' ? ' (3D VRM)' : ' (Live2D)')])],
@@ -505,7 +716,7 @@
       if (!sending) renderMessages();
       if (!typing) renderPanel();
       if (avatarReady && prevAvatar !== state.pc.avatar_type + state.pc.avatar_path) loadAvatar();
-      if (!sending && !(window.speechSynthesis && speechSynthesis.speaking)) setExpression(state.emotion.idle);
+      if (!sending && !isSpeaking()) setExpression(state.emotion.idle);
     } catch (e) {
       banner('Lost connection to the PC client. Is it still running?', true);
     }
@@ -520,7 +731,7 @@
     await loadMessages();
     if (avatarReady) { loadAvatar(); setExpression(state.emotion.idle); }
     // Training progress and phone syncs show up without reloading.
-    setInterval(() => { if (state && (state.training.running || panel === 'training' || panel === 'link')) refresh(); }, 2000);
+    setInterval(() => { if (state && (state.training.running || state.voice.installing || state.voice.server === 'starting' || panel === 'training' || panel === 'link')) refresh(); }, 2000);
     setInterval(refresh, 30000);
   })();
 })();

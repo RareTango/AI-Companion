@@ -259,6 +259,13 @@ fun SettingsScreen(vm: MainViewModel, onImportAvatar: () -> Unit, onImportModel:
             Text("Voice pitch ${String.format(Locale.US, "%.2f", a.speechPitch)}", color = Color.White)
             Slider(a.speechPitch, { vm.updateAppPrefs(vm.appPrefs.copy(speechPitch = it)) }, valueRange = 0.7f..1.8f)
             Hint("Voice uses your phone's text-to-speech (Samsung or Google), so it costs no tokens. Change the voice in Android Settings > Text-to-speech.")
+            if (s.pcAddress.isNotBlank()) {
+                SwitchRow("Use her own voice from my PC", a.pcVoice) { vm.updateAppPrefs(vm.appPrefs.copy(pcVoice = it)) }
+                Hint(
+                    if (vm.pcInfo?.customVoice == true) "Your PC speaks her replies in her custom voice while you're on the same Wi-Fi. Away from home, the phone's voice takes over."
+                    else "Give her a custom voice in the PC client (Settings > Voice > Her own voice). The phone then uses it whenever it can reach the PC.",
+                )
+            }
         }
 
         Section("Avatar") {

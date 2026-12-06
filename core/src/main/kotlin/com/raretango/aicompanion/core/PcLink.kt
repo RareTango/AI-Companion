@@ -27,6 +27,7 @@ object LinkProtocol {
     const val MODEL = "/api/link/model"
     const val AVATARS = "/api/link/avatars"
     const val AVATAR_FILE = "/api/link/avatar"
+    const val TTS = "/api/link/tts"
 
     private val mapper = ObjectMapper()
 
@@ -83,6 +84,8 @@ data class PcInfo(
     val tunedModelName: String?,
     val tunedModelSize: Long,
     val tunedModelUpdated: Long,
+    /** The PC can speak her replies in her custom voice. */
+    val customVoice: Boolean = false,
 )
 
 class PcLinkClient(address: String, private val token: String) {
@@ -122,6 +125,7 @@ class PcLinkClient(address: String, private val token: String) {
             tunedModelName = tuned.path("name").asText(null),
             tunedModelSize = tuned.path("size").asLong(0),
             tunedModelUpdated = tuned.path("updated").asLong(0),
+            customVoice = o.path("custom_voice").asBoolean(false),
         )
     }
 
@@ -139,6 +143,27 @@ class PcLinkClient(address: String, private val token: String) {
             // The PC records what it spent; the phone records nothing, so syncing never double-counts.
             usage = UsageRecord(System.currentTimeMillis(), model, request.purpose, 0, 0, 0, 0),
         )
+    }
+
+    /**
+     * Her reply spoken in her custom voice by the PC, as a WAV file. Fails when the PC's custom
+     * voice is off or still loading: the phone then uses its own voice.
+     */
+    fun speak(text: String, expression: String?): ByteArray {
+        val o = mapper.createObjectNode().put("text", text)
+        if (expression != null) o.put("expression", expression)
+        try {
+            voiceHttp.newCall(req(LinkProtocol.TTS).post(mapper.writeValueAsString(o).toRequestBody(JSON)).build()).execute().use { res ->
+                if (res.code == 401) throw IOException("The PC rejected the pairing code.")
+                if (!res.isSuccessful) {
+                    val msg = runCatching { mapper.readTree(res.body?.string().orEmpty()).path("error").asText() }.getOrNull().orEmpty()
+                    throw IOException(msg.ifBlank { "The PC couldn't speak (${res.code})." })
+                }
+                return res.body?.bytes() ?: throw IOException("The PC sent no audio.")
+            }
+        } catch (e: java.net.ConnectException) {
+            throw IOException("Can't reach the PC at $base.", e)
+        }
     }
 
     /** Downloads the PC's fine-tuned model to [target], reporting progress 0..1. */
@@ -201,6 +226,8 @@ class PcLinkClient(address: String, private val token: String) {
         private val JSON = "application/json".toMediaType()
         private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.MINUTES).build()
         private val quick = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
+        // Speaking a long reply on a PC without a graphics card can take a while.
+        private val voiceHttp = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(2, TimeUnit.MINUTES).build()
         private val downloads = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).build()
     }
 }

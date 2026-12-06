@@ -23,6 +23,7 @@ class Companion(home: File, val version: String) {
     val store = JdbcStore(File(home, "companion.db"))
     val avatars = Avatars(home)
     val trainer = Trainer(home, config, store)
+    val voice = VoiceStudio(home, config)
     val photos: File = File(home, "photos").apply { mkdirs() }
     private val claude = ClaudeService()
 
@@ -36,6 +37,8 @@ class Companion(home: File, val version: String) {
     init {
         Config.restrict(File(home, "companion.db"))
         if (store.getValue(Keys.PROFILE) == null) saveProfile(config.settings)
+        // Start loading her custom voice right away: it takes a while.
+        if (voice.enabled()) background.submit { voice.ensureServer() }
     }
 
     fun brainFor(s: CompanionSettings): Brain = when (s.brain) {

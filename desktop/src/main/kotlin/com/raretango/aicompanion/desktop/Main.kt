@@ -66,7 +66,7 @@ fun main(args: Array<String>) {
     println("Her data lives in ${data.absolutePath}")
     println("Phone link: pairing code ${companion.config.prefs.pairingCode} (Settings > PC link in the phone app)")
     println("Close this window (or press Ctrl+C) to stop.")
-    Runtime.getRuntime().addShutdownHook(Thread { server.stop(); companion.store.close() })
+    Runtime.getRuntime().addShutdownHook(Thread { server.stop(); companion.voice.stopServer(); companion.store.close() })
     if (browser) openBrowser(url)
     Thread.currentThread().join()
 }
