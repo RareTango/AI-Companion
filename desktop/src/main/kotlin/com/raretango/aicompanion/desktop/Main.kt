@@ -1,6 +1,12 @@
 package com.raretango.aicompanion.desktop
 
 import java.awt.Desktop
+import java.awt.GraphicsEnvironment
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.SystemTray
+import java.awt.Toolkit
+import java.awt.TrayIcon
 import java.io.File
 import java.net.BindException
 import java.net.URI
@@ -31,18 +37,45 @@ private fun openBrowser(url: String) {
     runCatching { ProcessBuilder(cmd).start() }
 }
 
+/**
+ * An icon in the taskbar's notification area: started from the .exe there's no window, so this
+ * is how you open her again or quit. Returns false where there's no tray (e.g. a server).
+ */
+private fun addTrayIcon(name: () -> String, url: String, quit: () -> Unit): Boolean {
+    if (GraphicsEnvironment.isHeadless() || !SystemTray.isSupported()) return false
+    return try {
+        val image = Toolkit.getDefaultToolkit().getImage(Companion::class.java.getResource("/web/icon.png"))
+        val menu = PopupMenu()
+        val open = MenuItem("Open ${name()}").apply { addActionListener { openBrowser(url) } }
+        menu.add(open)
+        menu.addSeparator()
+        menu.add(MenuItem("Quit").apply { addActionListener { quit() } })
+        val icon = TrayIcon(image, "${name()} (AI Companion)", menu).apply {
+            isImageAutoSize = true
+            addActionListener { openBrowser(url) } // double-click
+        }
+        icon.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mousePressed(e: java.awt.event.MouseEvent) { open.label = "Open ${name()}"; icon.toolTip = "${name()} (AI Companion)" }
+        })
+        SystemTray.getSystemTray().add(icon)
+        true
+    } catch (e: Exception) { false }
+}
+
 fun main(args: Array<String>) {
     var port: Int? = null
     var data = dataDir()
     var browser = true
+    var tray = true
     var i = 0
     while (i < args.size) {
         when (args[i]) {
             "--port" -> port = args.getOrNull(++i)?.toIntOrNull()
             "--data" -> data = File(args.getOrNull(++i) ?: data.path).absoluteFile
             "--no-browser" -> browser = false
+            "--no-tray" -> tray = false
             "--help", "-h" -> {
-                println("AI Companion PC client\n  --port N       web port (default 8765)\n  --data DIR     where her data lives (default $data)\n  --no-browser   don't open the browser")
+                println("AI Companion PC client\n  --port N       web port (default 8765)\n  --data DIR     where her data lives (default $data)\n  --no-browser   don't open the browser\n  --no-tray      no icon in the notification area")
                 return
             }
         }
@@ -65,8 +98,9 @@ fun main(args: Array<String>) {
     println("AI Companion is running at $url")
     println("Her data lives in ${data.absolutePath}")
     println("Phone link: pairing code ${companion.config.prefs.pairingCode} (Settings > PC link in the phone app)")
-    println("Close this window (or press Ctrl+C) to stop.")
     Runtime.getRuntime().addShutdownHook(Thread { server.stop(); companion.voice.stopServer(); companion.store.close() })
+    val hasTray = tray && addTrayIcon({ companion.config.settings.companionName }, url) { System.exit(0) }
+    println(if (hasTray) "Quit from the icon in the taskbar's notification area." else "Close this window (or press Ctrl+C) to stop.")
     if (browser) openBrowser(url)
     Thread.currentThread().join()
 }
